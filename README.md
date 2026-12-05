@@ -1,7 +1,7 @@
 # statcan-api
 
 [![CI](https://github.com/hmorao95/statcan-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/statcan-api/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
@@ -266,17 +266,15 @@ uv run pytest
 uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 ```
 
-In a clone, `uv sync` uses Python 3.12, set in `.python-version` (uv downloads
-it if needed). On Windows, avoid 3.10 and 3.11 in a clone whose path has
-non-ASCII characters, such as `C:\Users\João\...`: those versions read the
-editable install's `.pth` file in the ANSI code page, so `import pystatcan`
-fails. CI runs the checks on 3.10.
+statcan-api requires Python 3.12 or newer. In a clone, `uv sync` uses
+Python 3.12, set in `.python-version` (uv downloads it if needed). CI runs the
+checks on 3.12.
 
 ## Citation
 
 If you use this wrapper, please cite it (see [CITATION.cff](CITATION.cff)):
 
-> Morão, H. (2026). *statcan-api* (v0.1.0) [Software].
+> Morão, H. (2026). *statcan-api* (v0.2.0) [Software].
 > https://github.com/hmorao95/statcan-api
 
 Please also credit the data as Statistics Canada asks; see "Data and terms".
