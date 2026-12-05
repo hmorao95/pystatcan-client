@@ -1,0 +1,393 @@
+{
+ "status": "SUCCESS",
+ "object": {
+  "scalar": [
+   {
+    "scalarFactorCode": 0,
+    "scalarFactorDescEn": "units",
+    "scalarFactorDescFr": "unités"
+   },
+   {
+    "scalarFactorCode": 1,
+    "scalarFactorDescEn": "tens",
+    "scalarFactorDescFr": "dizaines"
+   },
+   {
+    "scalarFactorCode": 2,
+    "scalarFactorDescEn": "hundreds",
+    "scalarFactorDescFr": "centaines"
+   },
+   {
+    "scalarFactorCode": 3,
+    "scalarFactorDescEn": "thousands",
+    "scalarFactorDescFr": "milliers"
+   },
+   {
+    "scalarFactorCode": 4,
+    "scalarFactorDescEn": "tens of thousands",
+    "scalarFactorDescFr": "dizaines de milliers"
+   },
+   {
+    "scalarFactorCode": 5,
+    "scalarFactorDescEn": "hundreds of thousands",
+    "scalarFactorDescFr": "centaines de milliers"
+   },
+   {
+    "scalarFactorCode": 6,
+    "scalarFactorDescEn": "millions",
+    "scalarFactorDescFr": "millions"
+   },
+   {
+    "scalarFactorCode": 7,
+    "scalarFactorDescEn": "tens of millions",
+    "scalarFactorDescFr": "dizaines de millions"
+   },
+   {
+    "scalarFactorCode": 8,
+    "scalarFactorDescEn": "hundreds of millions",
+    "scalarFactorDescFr": "centaines de millions"
+   },
+   {
+    "scalarFactorCode": 9,
+    "scalarFactorDescEn": "billions",
+    "scalarFactorDescFr": "milliards"
+   }
+  ],
+  "frequency": [
+   {
+    "frequencyCode": 1,
+    "frequencyDescEn": "Daily",
+    "frequencyDescFr": "Quotidienne"
+   },
+   {
+    "frequencyCode": 11,
+    "frequencyDescEn": "Semi-annual",
+    "frequencyDescFr": "Semestrielle"
+   },
+   {
+    "frequencyCode": 12,
+    "frequencyDescEn": "Annual",
+    "frequencyDescFr": "Annuelle"
+   },
+   {
+    "frequencyCode": 13,
+    "frequencyDescEn": "Every 2 years",
+    "frequencyDescFr": "Aux 2 ans"
+   },
+   {
+    "frequencyCode": 14,
+    "frequencyDescEn": "Every 3 years",
+    "frequencyDescFr": "Aux 3 ans"
+   },
+   {
+    "frequencyCode": 15,
+    "frequencyDescEn": "Every 4 years",
+    "frequencyDescFr": "Aux 4 ans"
+   },
+   {
+    "frequencyCode": 16,
+    "frequencyDescEn": "Every 5 years",
+    "frequencyDescFr": "Aux 5 ans"
+   },
+   {
+    "frequencyCode": 17,
+    "frequencyDescEn": "Every 10 years",
+    "frequencyDescFr": "Aux 10 ans"
+   },
+   {
+    "frequencyCode": 18,
+    "frequencyDescEn": "Occasional",
+    "frequencyDescFr": "Occasionnelle"
+   },
+   {
+    "frequencyCode": 19,
+    "frequencyDescEn": "Occasional Quarterly",
+    "frequencyDescFr": "Occasionnelle trimestrielle"
+   },
+   {
+    "frequencyCode": 2,
+    "frequencyDescEn": "Weekly",
+    "frequencyDescFr": "Hebdomadaire"
+   },
+   {
+    "frequencyCode": 20,
+    "frequencyDescEn": "Occasional Monthly",
+    "frequencyDescFr": "Occasionnelle mensuelle"
+   },
+   {
+    "frequencyCode": 21,
+    "frequencyDescEn": "Occasional Daily",
+    "frequencyDescFr": "Occasionnelle quotidienne"
+   },
+   {
+    "frequencyCode": 4,
+    "frequencyDescEn": "Biweekly",
+    "frequencyDescFr": "Aux 2 semaines"
+   },
+   {
+    "frequencyCode": 6,
+    "frequencyDescEn": "Monthly",
+    "frequencyDescFr": "Mensuelle"
+   },
+   {
+    "frequencyCode": 7,
+    "frequencyDescEn": "Bimonthly",
+    "frequencyDescFr": "Aux 2 mois"
+   },
+   {
+    "frequencyCode": 9,
+    "frequencyDescEn": "Quarterly",
+    "frequencyDescFr": "Trimestrielle"
+   }
+  ],
+  "symbol": [
+   {
+    "symbolCode": "0",
+    "symbolRepresentationEn": null,
+    "symbolRepresentationFr": null,
+    "symbolDescEn": "none",
+    "symbolDescFr": "aucun"
+   },
+   {
+    "symbolCode": "1",
+    "symbolRepresentationEn": "p",
+    "symbolRepresentationFr": "p",
+    "symbolDescEn": "preliminary",
+    "symbolDescFr": "provisoire"
+   },
+   {
+    "symbolCode": "3",
+    "symbolRepresentationEn": "r",
+    "symbolRepresentationFr": "r",
+    "symbolDescEn": "revised",
+    "symbolDescFr": "révisé"
+   }
+  ],
+  "status": [
+   {
+    "statusCode": "0",
+    "statusRepresentationEn": null,
+    "statusRepresentationFr": null,
+    "statusDescEn": "normal",
+    "statusDescFr": "normal"
+   },
+   {
+    "statusCode": "1",
+    "statusRepresentationEn": "..",
+    "statusRepresentationFr": "..",
+    "statusDescEn": "not available for a specific reference period",
+    "statusDescFr": "indisponible pour une période de référence précise"
+   },
+   {
+    "statusCode": "10",
+    "statusRepresentationEn": "<LOD",
+    "statusRepresentationFr": "<LDD",
+    "statusDescEn": "less than the limit of detection",
+    "statusDescFr": "inférieur à la limite de détection"
+   },
+   {
+    "statusCode": "2",
+    "statusRepresentationEn": "0s",
+    "statusRepresentationFr": "0s",
+    "statusDescEn": "value rounded to 0 (zero) where there is a meaningful distinction between true zero and the value that was rounded",
+    "statusDescFr": "valeur arrondie à 0 (zéro) là où il y a une distinction importante entre le zéro absolu et la valeur arrondie"
+   },
+   {
+    "statusCode": "3",
+    "statusRepresentationEn": "A",
+    "statusRepresentationFr": "A",
+    "statusDescEn": "data quality: excellent",
+    "statusDescFr": "qualité des données : excellente"
+   },
+   {
+    "statusCode": "4",
+    "statusRepresentationEn": "B",
+    "statusRepresentationFr": "B",
+    "statusDescEn": "data quality: very good",
+    "statusDescFr": "qualité des données : très bonne"
+   },
+   {
+    "statusCode": "5",
+    "statusRepresentationEn": "C",
+    "statusRepresentationFr": "C",
+    "statusDescEn": "data quality: good",
+    "statusDescFr": "qualité des données : bonne"
+   },
+   {
+    "statusCode": "6",
+    "statusRepresentationEn": "D",
+    "statusRepresentationFr": "D",
+    "statusDescEn": "data quality: acceptable",
+    "statusDescFr": "qualité des données : acceptable"
+   },
+   {
+    "statusCode": "7",
+    "statusRepresentationEn": "E",
+    "statusRepresentationFr": "E",
+    "statusDescEn": "use with caution",
+    "statusDescFr": "à utiliser avec prudence"
+   },
+   {
+    "statusCode": "8",
+    "statusRepresentationEn": "F",
+    "statusRepresentationFr": "F",
+    "statusDescEn": "too unreliable to be published",
+    "statusDescFr": "trop peu fiable pour être publié"
+   },
+   {
+    "statusCode": "9",
+    "statusRepresentationEn": "...",
+    "statusRepresentationFr": "...",
+    "statusDescEn": "not applicable",
+    "statusDescFr": "n'ayant pas lieu de figurer"
+   }
+  ],
+  "uom": [
+   {
+    "memberUomCode": 0,
+    "memberUomEn": null,
+    "memberUomFr": null
+   },
+   {
+    "memberUomCode": 17,
+    "memberUomEn": "2002=100",
+    "memberUomFr": "2002=100"
+   },
+   {
+    "memberUomCode": 428,
+    "memberUomEn": "Persons in thousands",
+    "memberUomFr": "Personnes en milliers"
+   }
+  ],
+  "survey": [
+   {
+    "surveyCode": "1105",
+    "surveyEn": "Business Register",
+    "surveyFr": "Registre des entreprises"
+   },
+   {
+    "surveyCode": "1141",
+    "surveyEn": "Average Fair Market Value/Purchase Price for New Homes in Canada - Data from GST Administrative Records",
+    "surveyFr": "Juste valeur marchande/prix d'achat pour les habitations neuves au Canada - données produites à partir des dossiers administratifs de la TPS"
+   },
+   {
+    "surveyCode": "1209",
+    "surveyEn": "Survey of Environmental Goods and Services",
+    "surveyFr": "Enquête sur les biens et services environnementaux"
+   }
+  ],
+  "subject": [
+   {
+    "subjectCode": "10",
+    "subjectEn": "Government",
+    "subjectFr": "Gouvernement"
+   },
+   {
+    "subjectCode": "11",
+    "subjectEn": "Income, pensions, spending and wealth",
+    "subjectFr": "Revenu, pensions, dépenses et richesse"
+   },
+   {
+    "subjectCode": "12",
+    "subjectEn": "International trade",
+    "subjectFr": "Commerce international"
+   }
+  ],
+  "classificationType": [
+   {
+    "classificationTypeCode": 1,
+    "classificationTypeEn": "Geography",
+    "classificationTypeFr": "Géographie"
+   },
+   {
+    "classificationTypeCode": 10,
+    "classificationTypeEn": "HFCE",
+    "classificationTypeFr": "DCFM"
+   },
+   {
+    "classificationTypeCode": 11,
+    "classificationTypeEn": "HS 6-digit level",
+    "classificationTypeFr": "SH niveau 6"
+   }
+  ],
+  "securityLevel": [
+   {
+    "securityLevelCode": 0,
+    "securityLevelRepresentationEn": null,
+    "securityLevelRepresentationFr": null,
+    "securityLevelDescEn": "public",
+    "securityLevelDescFr": "public"
+   },
+   {
+    "securityLevelCode": 1,
+    "securityLevelRepresentationEn": "x",
+    "securityLevelRepresentationFr": "x",
+    "securityLevelDescEn": "suppressed to meet the confidentiality requirements of the Statistics Act",
+    "securityLevelDescFr": "confidentiel en vertu des dispositions de la Loi sur la statistique"
+   }
+  ],
+  "terminated": [
+   {
+    "codeId": 0,
+    "codeTextEn": "active",
+    "codeTextFr": "actif",
+    "displayCodeEn": null,
+    "displayCodeFr": null
+   },
+   {
+    "codeId": 1,
+    "codeTextEn": "terminated",
+    "codeTextFr": "terminé",
+    "displayCodeEn": "t",
+    "displayCodeFr": "t"
+   }
+  ],
+  "wdsResponseStatus": [
+   {
+    "codeId": 0,
+    "codeTextEn": "Success",
+    "codeTextFr": "Succès"
+   },
+   {
+    "codeId": 1,
+    "codeTextEn": "Invalid date",
+    "codeTextFr": "Date invalide"
+   },
+   {
+    "codeId": 2,
+    "codeTextEn": "Invalid cube and series combination",
+    "codeTextFr": "Combinaison invalide de cube et de série"
+   },
+   {
+    "codeId": 3,
+    "codeTextEn": "Request failed",
+    "codeTextFr": "La demande a échouée"
+   },
+   {
+    "codeId": 4,
+    "codeTextEn": "Vector is invalid",
+    "codeTextFr": "Vecteur invalide"
+   },
+   {
+    "codeId": 5,
+    "codeTextEn": "Cube product id is invalid",
+    "codeTextFr": "Identificateur du produit invalide"
+   },
+   {
+    "codeId": 6,
+    "codeTextEn": "Cube is currently being published. Please try again later.",
+    "codeTextFr": "Le cube est en cours de publication. Veuillez réessayer plus tard."
+   },
+   {
+    "codeId": 7,
+    "codeTextEn": "Cube is not available. For more information, contact us\n(toll-free 1-800-263-1136;   514-283-8300; STATCAN.infostats-infostats.STATCAN@canada.ca).",
+    "codeTextFr": "Le cube n'est pas disponible. Pour plus d'information, contactez-nous\nsans frais 1-800-263-1136; 514-283-8300;   STATCAN.infostats-infostats.STATCAN@canada.ca)."
+   },
+   {
+    "codeId": 8,
+    "codeTextEn": "Invalid number of reference periods",
+    "codeTextFr": "Nombre de périodes de référence invalide."
+   }
+  ]
+ }
+}

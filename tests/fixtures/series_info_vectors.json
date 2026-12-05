@@ -1,0 +1,34 @@
+[
+ {
+  "status": "SUCCESS",
+  "object": {
+   "responseStatusCode": 0,
+   "productId": 14100287,
+   "coordinate": "1.3.1.1.1.1.0.0.0.0",
+   "vectorId": 2062811,
+   "frequencyCode": 6,
+   "scalarFactorCode": 3,
+   "decimals": 1,
+   "terminated": 0,
+   "SeriesTitleEn": "Canada;Employment;Total - Gender;15 years and over;Estimate;Seasonally adjusted",
+   "SeriesTitleFr": "Canada;Emploi;Total - Genre;15 ans et plus;Estimation;Désaisonnalisées",
+   "memberUomCode": 428
+  }
+ },
+ {
+  "status": "SUCCESS",
+  "object": {
+   "responseStatusCode": 0,
+   "productId": 18100004,
+   "coordinate": "2.2.0.0.0.0.0.0.0.0",
+   "vectorId": 41690973,
+   "frequencyCode": 6,
+   "scalarFactorCode": 0,
+   "decimals": 1,
+   "terminated": 0,
+   "SeriesTitleEn": "Canada;All-items",
+   "SeriesTitleFr": "Canada;Ensemble",
+   "memberUomCode": 17
+  }
+ }
+]

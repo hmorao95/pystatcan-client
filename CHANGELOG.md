@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com),
+and this project adheres to [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-05
+
+### Added
+
+- `StatCan`, a client for the Statistics Canada Web Data Service (no key).
+- Tables: `tables()` (search of `getAllCubesListLite`), `metadata()`
+  (`getCubeMetadata`) and `dimensions()`.
+- Series information by vector (`series_info()`) or by table and coordinate
+  (`series_info_by_coordinate()`); short coordinates are padded to ten
+  positions.
+- Data points as a long DataFrame, one row per vector and reference period,
+  with table, coordinate, title, frequency, unit, scalar factor, symbol,
+  status, suppression and release time: `latest()`, `latest_by_coordinate()`,
+  `get_data()` (reference-period range) and `released()` (release-time
+  range). Values as published; `scale=True` multiplies out the scalar factor.
+  `tidy=True` gives the shared tidy shape; `as_polars=True` returns polars.
+- `changed_series()`, `changed_tables()`, `code_sets()` / `code_set()`,
+  `table_csv_url()` and `download_table()` (zip to memory or to a path).
+- `to_csv()`, `to_excel()`, `to_parquet()`, `to_json()`, `update_csv()` and
+  `new_observations()`.
+- `ReleaseWindowError` for HTTP 409 (00:00 to 08:30 Eastern), and
+  `TableUnavailableError` for WDS status 6 and 7; neither is retried.
+- Requests held to the WDS limit of 25 a second per address
+  (`WDS_LIMIT`), one throttle shared by every client in the process; vector
+  lists split into batches of 100 (`VECTORS_PER_REQUEST`).
+- The `statcan` command-line interface.
+
+[Unreleased]: https://github.com/hmorao95/statcan-api/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hmorao95/statcan-api/releases/tag/v0.1.0

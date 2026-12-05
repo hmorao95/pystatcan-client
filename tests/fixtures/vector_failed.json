@@ -1,0 +1,12 @@
+[
+ {
+  "status": "FAILED",
+  "object": {
+   "responseStatusCode": 3,
+   "productId": 0,
+   "coordinate": ".........",
+   "vectorId": 2099999999,
+   "vectorDataPoint": []
+  }
+ }
+]

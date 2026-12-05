@@ -1,0 +1,97 @@
+[
+ {
+  "productId": 10100001,
+  "cansimId": "183-0021",
+  "cubeTitleEn": "Federal public sector employment reconciliation of Treasury Board of Canada Secretariat, Public Service Commission of Canada and Statistics Canada statistical universes, as at December 31",
+  "cubeTitleFr": "Emploi du secteur public fédéral rapprochement des univers statistiques du Secrétariat du Conseil du Trésor du Canada, de la Commission de la fonction publique du Canada et de Statistique Canada, au 31 décembre",
+  "cubeStartDate": "1999-01-01T05:00:00Z",
+  "cubeEndDate": "2011-01-01T05:00:00Z",
+  "releaseTime": "2012-08-01T12:30:00Z",
+  "archived": "1",
+  "subjectCode": [
+   "10"
+  ],
+  "surveyCode": [
+   "1713"
+  ],
+  "frequencyCode": 12,
+  "corrections": [],
+  "issueDate": "2012-08-01T04:00:00Z"
+ },
+ {
+  "productId": 14100287,
+  "cansimId": "282-0087",
+  "cubeTitleEn": "Labour force characteristics, monthly, seasonally adjusted and trend-cycle",
+  "cubeTitleFr": "Caractéristiques de la population active, données mensuelles désaisonnalisées et la tendance-cycle",
+  "cubeStartDate": "1976-01-01T05:00:00Z",
+  "cubeEndDate": "2026-11-01T04:00:00Z",
+  "releaseTime": "2026-12-04T13:30:00Z",
+  "archived": "2",
+  "subjectCode": [
+   "14"
+  ],
+  "surveyCode": [
+   "3701"
+  ],
+  "frequencyCode": 6,
+  "corrections": [],
+  "issueDate": "2018-06-27T04:00:00Z"
+ },
+ {
+  "productId": 18100004,
+  "cansimId": "326-0020",
+  "cubeTitleEn": "Consumer Price Index, monthly, not seasonally adjusted",
+  "cubeTitleFr": "Indice des prix à la consommation mensuel, non désaisonnalisé",
+  "cubeStartDate": "1914-01-01T05:00:00Z",
+  "cubeEndDate": "2026-10-01T04:00:00Z",
+  "releaseTime": "2026-11-16T13:30:00Z",
+  "archived": "2",
+  "subjectCode": [
+   "18"
+  ],
+  "surveyCode": [
+   "2301"
+  ],
+  "frequencyCode": 6,
+  "corrections": [],
+  "issueDate": "2007-06-19T04:00:00Z"
+ },
+ {
+  "productId": 18100006,
+  "cansimId": "326-0022",
+  "cubeTitleEn": "Consumer Price Index, monthly, seasonally adjusted",
+  "cubeTitleFr": "Indice des prix à la consommation, mensuel, désaisonnalisé",
+  "cubeStartDate": "1992-01-01T05:00:00Z",
+  "cubeEndDate": "2026-10-01T04:00:00Z",
+  "releaseTime": "2026-11-16T13:30:00Z",
+  "archived": "2",
+  "subjectCode": [
+   "18"
+  ],
+  "surveyCode": [
+   "2301"
+  ],
+  "frequencyCode": 6,
+  "corrections": [],
+  "issueDate": "2018-06-27T04:00:00Z"
+ },
+ {
+  "productId": 33100747,
+  "cansimId": null,
+  "cubeTitleEn": "Business or organization plans to request financing using marketplace lending over the next 12 months, fourth quarter of 2023",
+  "cubeTitleFr": "L’entreprise ou l’organisme prévoit demander du financement au moyen de prêts sur le marché au cours des 12 prochains mois, quatrième trimestre de 2023",
+  "cubeStartDate": "2023-01-01T05:00:00Z",
+  "cubeEndDate": "2023-01-01T05:00:00Z",
+  "releaseTime": "2023-11-27T13:30:00Z",
+  "archived": "2",
+  "subjectCode": [
+   "33"
+  ],
+  "surveyCode": [
+   "5318"
+  ],
+  "frequencyCode": 18,
+  "corrections": [],
+  "issueDate": "2023-11-27T05:00:00Z"
+ }
+]
