@@ -1,0 +1,171 @@
+[
+ {
+  "status": "SUCCESS",
+  "object": {
+   "responseStatusCode": 0,
+   "productId": "18100004",
+   "cansimId": "326-0020",
+   "cubeTitleEn": "Consumer Price Index, monthly, not seasonally adjusted",
+   "cubeTitleFr": "Indice des prix à la consommation mensuel, non désaisonnalisé",
+   "cubeStartDate": "1914-01-01",
+   "cubeEndDate": "2026-10-01",
+   "frequencyCode": 6,
+   "nbSeriesCube": 2139,
+   "nbDatapointsCube": 1156923,
+   "releaseTime": "2026-11-16T08:30",
+   "archiveStatusCode": "2",
+   "archiveStatusEn": "CURRENT - a cube available to the public and that is current",
+   "archiveStatusFr": "ACTIF - un cube qui est disponible au public et qui est toujours mise a jour",
+   "subjectCode": [
+    "1802",
+    "451003"
+   ],
+   "surveyCode": [
+    "2301"
+   ],
+   "dimension": [
+    {
+     "dimensionPositionId": 1,
+     "dimensionNameEn": "Geography",
+     "dimensionNameFr": "Géographie",
+     "hasUom": false,
+     "member": [
+      {
+       "memberId": 2,
+       "parentMemberId": null,
+       "memberNameEn": "Canada",
+       "memberNameFr": "Canada",
+       "classificationCode": "11124",
+       "classificationTypeCode": "1",
+       "geoLevel": 0,
+       "vintage": 2016,
+       "terminated": 0,
+       "memberUomCode": null
+      },
+      {
+       "memberId": 3,
+       "parentMemberId": 2,
+       "memberNameEn": "Newfoundland and Labrador",
+       "memberNameFr": "Terre-Neuve-et-Labrador",
+       "classificationCode": "10",
+       "classificationTypeCode": "1",
+       "geoLevel": 2,
+       "vintage": 2016,
+       "terminated": 0,
+       "memberUomCode": null
+      },
+      {
+       "memberId": 4,
+       "parentMemberId": 3,
+       "memberNameEn": "St. John's, Newfoundland and Labrador",
+       "memberNameFr": "St. John's, Terre-Neuve-et-Labrador",
+       "classificationCode": "001",
+       "classificationTypeCode": "1",
+       "geoLevel": 503,
+       "vintage": 2011,
+       "terminated": 0,
+       "memberUomCode": null
+      },
+      {
+       "memberId": 5,
+       "parentMemberId": 2,
+       "memberNameEn": "Prince Edward Island",
+       "memberNameFr": "Île-du-Prince-Édouard",
+       "classificationCode": "11",
+       "classificationTypeCode": "1",
+       "geoLevel": 2,
+       "vintage": 2016,
+       "terminated": 0,
+       "memberUomCode": null
+      }
+     ]
+    },
+    {
+     "dimensionPositionId": 2,
+     "dimensionNameEn": "Products and product groups",
+     "dimensionNameFr": "Produits et groupes de produits",
+     "hasUom": true,
+     "member": [
+      {
+       "memberId": 2,
+       "parentMemberId": null,
+       "memberNameEn": "All-items",
+       "memberNameFr": "Ensemble",
+       "classificationCode": null,
+       "classificationTypeCode": null,
+       "geoLevel": null,
+       "vintage": null,
+       "terminated": 0,
+       "memberUomCode": 17
+      },
+      {
+       "memberId": 3,
+       "parentMemberId": 2,
+       "memberNameEn": "Food",
+       "memberNameFr": "Aliments",
+       "classificationCode": null,
+       "classificationTypeCode": null,
+       "geoLevel": null,
+       "vintage": null,
+       "terminated": 0,
+       "memberUomCode": 17
+      },
+      {
+       "memberId": 4,
+       "parentMemberId": 3,
+       "memberNameEn": "Food purchased from stores",
+       "memberNameFr": "Aliments achetés en magasin",
+       "classificationCode": null,
+       "classificationTypeCode": null,
+       "geoLevel": null,
+       "vintage": null,
+       "terminated": 0,
+       "memberUomCode": 17
+      },
+      {
+       "memberId": 5,
+       "parentMemberId": 4,
+       "memberNameEn": "Meat",
+       "memberNameFr": "Viande",
+       "classificationCode": null,
+       "classificationTypeCode": null,
+       "geoLevel": null,
+       "vintage": null,
+       "terminated": 0,
+       "memberUomCode": 17
+      }
+     ]
+    }
+   ],
+   "footnote": [
+    {
+     "footnoteId": 2,
+     "footnotesEn": "The Consumer Price Index (CPI) is not a cost-of-living index. The objective behind a cost-of-living index is to measure changes in expenditures necessary for consumers to maintain a constant standard of living. The idea is that consumers would normally switch between products as the price relationship of goods changes. If, for example, consumers get the same satisfaction from drinking tea as they do from coffee, then it is possible to substitute tea for coffee if the price of tea falls relative to the price of coffee. The cheaper of the interchangeable products may be chosen. We could compute a cost-of-living index for an individual if we had complete information about that person's taste and spending habits. To do this for a large number of people, let alone the total population of Canada, is impossible. For this reason, regularly published price indexes are based on the fixed-basket concept rather than the cost-of-living concept.",
+     "footnotesFr": "L'Indice des prix à la consommation (IPC) n'est pas un indice du coût de la vie. L'objectif d'un indice du coût de la vie est de mesurer les changements nécessaires dans les dépenses qui permettront aux consommateurs de maintenir leur niveau de vie. Le principe de base est que les consommateurs remplaceront normalement un produit par un autre produit équivalent selon les variations du prix relatif de ces produits. Par exemple, si le thé apporte la même satisfaction aux consommateurs que le café, on pourra remplacer le café par le thé lorsque le prix du thé diminue par rapport à celui du café. Ainsi, au produit le plus cher, on peut toujours substituer un produit équivalent moins cher. On pourrait calculer un indice du coût de la vie pour une seule personne, à la condition de connaître tous les goûts et toutes les habitudes de consommation de cette personne. Remplir cette condition pour un grand nombre de personnes n'est évidemment pas possible, et encore moins pour l'ensemble de la population du Canada. Les indices des prix à la consommation qui sont publiés régulièrement sont donc fondés sur le principe du panier fixe et non sur le principe du coût de la vie.",
+     "link": {
+      "footnoteId": 2,
+      "dimensionPositionId": 0,
+      "memberId": 0
+     }
+    },
+    {
+     "footnoteId": 9,
+     "footnotesEn": "This table replaces table 18-10-0008-01 which was archived with the release of April 2007 data.",
+     "footnotesFr": "Ce tableau remplace le tableau 18-10-0008-01 qui est archivé avec la diffusion des données d'avril 2007.",
+     "link": {
+      "footnoteId": 9,
+      "dimensionPositionId": 0,
+      "memberId": 0
+     }
+    }
+   ],
+   "correctionFootnote": [],
+   "correction": [],
+   "issueDate": "2007-06-19"
+  }
+ },
+ {
+  "status": "FAILED",
+  "object": "The cube product ID 12345678 does not exist. Error code = CUBE_NOT_AVAILABLE"
+ }
+]

@@ -1,0 +1,6 @@
+[
+ {
+  "status": "FAILED",
+  "object": "The cube product ID 99999999 does not exist. Error code = CUBE_NOT_AVAILABLE"
+ }
+]

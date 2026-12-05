@@ -1,0 +1,117 @@
+# Agent guide
+
+Instructions for AI coding agents working in this repository. Human contributors
+may find it useful too.
+
+## What this is
+
+`statcan-api` is a small, typed Python wrapper around the Statistics Canada
+Web Data Service (WDS). It searches tables, reads table metadata and series
+information, fetches data points by vector or coordinate (latest N periods,
+reference-period range, release-time range) into long pandas DataFrames,
+lists changed series and tables, returns the code sets, downloads full-table
+CSV zips, and has a python-fire CLI (`statcan`). No API key.
+
+Layout:
+
+- `src/pystatcan/`: the package (`core.py` is the whole implementation;
+  `__init__.py` re-exports; `__main__.py` enables `python -m pystatcan`).
+- `tests/`: pytest suite on trimmed real WDS answers (`tests/fixtures/`, see
+  its `NOTICE.md`; the Open Licence allows redistribution). No network.
+- `outputs/`: default destination for CLI extracts (contents gitignored).
+- `docs/`: Sphinx site (MyST pages, autodoc API reference), built by
+  `.github/workflows/docs.yml`, not deployed while the repo is private.
+
+Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
+pinned by git tag in `pyproject.toml`: the package logger, CLI logging and
+`run()`, `get_with_retries` / `RetryPolicy` / `RateLimit` / `Throttle`,
+`tidy_frame` / `as_polars`, the incremental helpers, `write_frame` and the
+Fire helpers. Fix shared bugs there, release a tag, then bump the pin here.
+Every request (POSTs, GETs and zip downloads) waits on one `Throttle` built
+with `limit=WDS_LIMIT, key="www150.statcan.gc.ca"`; keep the limit at the
+user guide's 25 requests a second and the README's "Request limits" in step
+with it.
+
+## WDS quirks (keep handling them)
+
+- Most methods answer a list of `{"status", "object"}` items, one per item
+  asked, not always in the order asked; `getCodeSets`, `getChangedCubeList`
+  and `getFullTableDownloadCSV` answer one envelope. A failed item has
+  `status: FAILED` and an object that is a message or a dict with a
+  `responseStatusCode`.
+- `getCubeMetadata` gives `productId` as a string; other methods as a number.
+- `getDataFromVectorByReferencePeriodRange` is a GET and needs both
+  `startRefPeriod` and `endReferencePeriod` (else HTTP 406 "Wrong date
+  format"); the other data methods are POSTs.
+- HTTP 409 means the release window (00:00 to 08:30 ET) or, for the changed
+  lists of today, "The product is not released yet" (all day on days without
+  a release): `ReleaseWindowError`, never retried. HTTP 404 "Not data found"
+  on a changed list means an empty list.
+- WDS status 6 (being published) and 7 (unavailable) raise
+  `TableUnavailableError`.
+- Some units already name the scalar factor (`Persons in thousands`, scalar
+  factor `thousands`). Values are returned as published; `scale=True`
+  multiplies them out and drops that suffix.
+- Coordinates have ten positions; the WDS refuses shorter ones (HTTP 406),
+  so the client pads them.
+
+## Setup
+
+```bash
+uv sync
+```
+
+`.python-version` pins Python 3.12 locally (3.10/3.11 read `.pth` files in the
+ANSI code page, breaking the editable install under a non-ASCII path). CI runs
+on 3.10 via `UV_PYTHON`. To test 3.10 locally:
+`UV_PROJECT_ENVIRONMENT=$LOCALAPPDATA/Temp/statcan-api310 PYTHONPATH=src uv run -p 3.10 pytest`.
+
+## Quality gate (must pass before every commit)
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run codespell src tests docs README.md CHANGELOG.md
+uv run deptry src
+uv run interrogate -c pyproject.toml src tests         # docstring coverage >= 95%
+uv run mypy                                             # strict
+uv run ty check
+uv run pytest                                           # coverage >= 95%; also pyproject == CITATION == README
+uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
+```
+
+`uv run pytest -m live` runs one smoke test against the real WDS.
+
+Do not weaken the gate to make it pass. Fix the code, or add a narrowly
+scoped ignore with a comment explaining why.
+
+## Conventions
+
+- **Docstrings**: Google style with typed `Args:` / `Returns:` / `Raises:`.
+- **Typing**: `mypy --strict`; `from __future__ import annotations`.
+- **Exceptions**: assign the message to `msg`, then raise. API errors are
+  `StatCanError` (a `RuntimeError`) and its subclasses.
+- **HTTP**: every request goes through `StatCan._get` or `StatCan._post`
+  (and `download_table`, which uses the same throttle and retry policy).
+  Tests stub the session.
+- **No response cache**: nothing is stored on disk unless the user asks
+  (`to_*`, `update_csv`, `download_table(path=...)`, `--out`). The only memos
+  are in memory, per client: code sets, table list, table metadata and series
+  information. Do not add a disk cache.
+
+## Tests
+
+- Never hit the network: use `_FakeSession` / `_client` in
+  `tests/test_pystatcan.py`; routes are keyed by WDS method name (or full URL
+  for the zip). An unknown method answers 404 "Not data found".
+- The autouse `sleeps` fixture records sleeps and resets the shared throttle.
+- CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
+
+## Git and releases
+
+- Work on a branch, open a PR, squash-merge once CI is green.
+- Commit as the repo owner. Do not skip hooks.
+- Releasing (SemVer): move `[Unreleased]` items under a dated section, bump
+  the version in `pyproject.toml`, `CITATION.cff`, the README citation and
+  `uv.lock`, then `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
+- The package is not on PyPI; the Publish workflow is manual.

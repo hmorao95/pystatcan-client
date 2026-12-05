@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+title: "statcan-api"
+abstract: >-
+  A small Python wrapper for the Statistics Canada Web Data Service (WDS) that searches tables, reads their metadata and series information, fetches data points by vector or coordinate, by reference period or release time, into tidy pandas DataFrames, lists changed series and tables, downloads full-table CSV files and has a command-line interface.
+type: software
+authors:
+  - family-names: "Morão"
+    given-names: "Hugo"
+    email: "132693995+hmorao95@users.noreply.github.com"
+version: "0.1.0"
+license: MIT
+repository-code: "https://github.com/hmorao95/statcan-api"
+url: "https://github.com/hmorao95/statcan-api"
+keywords:
+  - statistics canada
+  - statcan
+  - wds
+  - time series
+  - python
+references:
+  - type: data
+    title: "Statistics Canada data tables, via the Web Data Service (WDS)"
+    authors:
+      - name: "Statistics Canada"
+    url: "https://www.statcan.gc.ca/en/developers/wds"
+    notes: "Underlying data accessed through this wrapper, under the Statistics Canada Open Licence."
