@@ -1,15 +1,15 @@
-"""Sphinx configuration for the statcan-api documentation site."""
+"""Sphinx configuration for the pystatcan-client documentation site."""
 
 from __future__ import annotations
 
 from importlib import metadata
 
-project = "statcan-api"
+project = "pystatcan-client"
 author = "Hugo Morão"
 copyright = "2026, Hugo Morão"  # noqa: A001 - Sphinx requires this global name
 
 try:
-    release = metadata.version("statcan-api")
+    release = metadata.version("pystatcan-client")
 except metadata.PackageNotFoundError:  # pragma: no cover - not installed
     release = "0.0.0"
 version = release
@@ -38,8 +38,8 @@ intersphinx_mapping = {
 }
 
 html_theme = "pydata_sphinx_theme"
-html_title = "statcan-api"
+html_title = "pystatcan-client"
 html_theme_options = {
-    "github_url": "https://github.com/hmorao95/statcan-api",
+    "github_url": "https://github.com/hmorao95/pystatcan-client",
     "navigation_with_keys": True,
 }

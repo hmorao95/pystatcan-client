@@ -1,12 +1,13 @@
-# statcan-api
+# pystatcan-client
 
-[![CI](https://github.com/hmorao95/statcan-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/statcan-api/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/pystatcan-client.svg)](https://pypi.org/project/pystatcan-client/)
+[![CI](https://github.com/hmorao95/pystatcan-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pystatcan-client/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
-[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](https://keepachangelog.com)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/license/mit)
 
 A small, typed Python wrapper for the
 [Web Data Service](https://www.statcan.gc.ca/en/developers/wds) (WDS) of
@@ -37,14 +38,17 @@ security level. This wrapper handles that for you:
 
 ## Quickstart
 
-You need [git](https://git-scm.com/downloads) and
-[uv](https://docs.astral.sh/uv/). No API key.
+Install it from PyPI (Python 3.12 or newer). No API key.
 
 ```bash
-git clone https://github.com/hmorao95/statcan-api.git
-cd statcan-api
-uv sync
+uv add pystatcan-client        # or: pip install pystatcan-client
+uv add "pystatcan-client[polars]"        # polars output; or: pip install "pystatcan-client[polars]"
+```
 
+The import name is `pystatcan` and the command is `statcan`.
+In a uv project, run it with `uv run` (with pip, drop that prefix):
+
+```bash
 # Find a table
 uv run statcan tables --search "consumer price index monthly"
 
@@ -55,18 +59,8 @@ uv run statcan latest v41690973 --periods 12
 uv run statcan data "v41690973,v2062811" 2020-01 --out cpi_lfs.csv
 ```
 
-A bare output filename is written into the repo's `outputs/` folder (its
-contents are gitignored). Pass a path with a directory to write elsewhere.
-
-The package is not on PyPI. It depends on
-[wrapkit](https://github.com/hmorao95/wrapkit), which is installed from GitHub
-by tag, so install it from a clone (as above) or from GitHub:
-
-```bash
-uv add "statcan-api @ git+https://github.com/hmorao95/statcan-api@v0.1.0"
-```
-
-For polars output, add the extra: `statcan-api[polars]`.
+A bare output filename is written into an `outputs/` folder in the current
+directory. Pass a path with a directory to write elsewhere.
 
 ## Usage from Python
 
@@ -266,16 +260,16 @@ uv run pytest
 uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 ```
 
-statcan-api requires Python 3.12 or newer. In a clone, `uv sync` uses
+pystatcan-client requires Python 3.12 or newer. In a clone, `uv sync` uses
 Python 3.12, set in `.python-version` (uv downloads it if needed). CI runs the
 checks on 3.12.
 
 ## Citation
 
-If you use this wrapper, please cite it (see [CITATION.cff](CITATION.cff)):
+If you use this wrapper, please cite it (see `CITATION.cff` in the source distribution):
 
-> Morão, H. (2026). *statcan-api* (v0.2.0) [Software].
-> https://github.com/hmorao95/statcan-api
+> Morão, H. (2026). *pystatcan-client* (v0.2.0) [Software].
+> https://github.com/hmorao95/pystatcan-client
 
 Please also credit the data as Statistics Canada asks; see "Data and terms".
 

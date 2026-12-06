@@ -1,4 +1,4 @@
-# statcan-api
+# pystatcan-client
 
 A small, typed Python wrapper for the Statistics Canada Web Data Service
 (WDS), as tidy pandas DataFrames.

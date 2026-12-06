@@ -5,7 +5,7 @@ may find it useful too.
 
 ## What this is
 
-`statcan-api` is a small, typed Python wrapper around the Statistics Canada
+`pystatcan-client` is a small, typed Python wrapper around the Statistics Canada
 Web Data Service (WDS). It searches tables, reads table metadata and series
 information, fetches data points by vector or coordinate (latest N periods,
 reference-period range, release-time range) into long pandas DataFrames,
@@ -23,10 +23,10 @@ Layout:
   `.github/workflows/docs.yml`, not deployed while the repo is private.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-pinned by git tag in `pyproject.toml`: the package logger, CLI logging and
+a PyPI dependency (`wrapkit>=0.4,<0.5`): the package logger, CLI logging and
 `run()`, `get_with_retries` / `RetryPolicy` / `RateLimit` / `Throttle`,
 `tidy_frame` / `as_polars`, the incremental helpers, `write_frame` and the
-Fire helpers. Fix shared bugs there, release a tag, then bump the pin here.
+Fire helpers. Fix shared bugs there, release it to PyPI, then bump the requirement here.
 Every request (POSTs, GETs and zip downloads) waits on one `Throttle` built
 with `limit=WDS_LIMIT, key="www150.statcan.gc.ca"`; keep the limit at the
 user guide's 25 requests a second and the README's "Request limits" in step
@@ -105,6 +105,14 @@ scoped ignore with a comment explaining why.
 - The autouse `sleeps` fixture records sleeps and resets the shared throttle.
 - CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
 
+## Citation and data terms
+
+Keep `CITATION.cff` and the README citation in step with each release (the
+author e-mail is the GitHub no-reply address), and keep the README "Data and
+terms" section true: the MIT License covers the code only, the Statistics Canada
+Open Licence and its credit line are stated, and nothing that Statistics
+Canada's terms forbid redistributing is committed or shipped in the package.
+
 ## Git and releases
 
 - Work on a branch, open a PR, squash-merge once CI is green.
@@ -112,4 +120,6 @@ scoped ignore with a comment explaining why.
 - Releasing (SemVer): move `[Unreleased]` items under a dated section, bump
   the version in `pyproject.toml`, `CITATION.cff`, the README citation and
   `uv.lock`, then `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- The package is not on PyPI; the Publish workflow is manual.
+- The package is on PyPI as `pystatcan-client`. Publishing a GitHub release runs
+  `.github/workflows/publish.yml` (Trusted Publishing), which checks that the
+  tag, `pyproject.toml` and `CITATION.cff` agree and uploads the build.
