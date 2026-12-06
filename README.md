@@ -1,6 +1,6 @@
-# statcan-api
+# pystatcan-client
 
-[![CI](https://github.com/hmorao95/statcan-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/statcan-api/actions/workflows/ci.yml)
+[![CI](https://github.com/hmorao95/pystatcan-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pystatcan-client/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -40,8 +40,8 @@ security level. This wrapper handles that for you:
 Install it from PyPI (Python 3.12 or newer). No API key.
 
 ```bash
-uv add statcan-api        # or: pip install statcan-api
-uv add "statcan-api[polars]"        # polars output; or: pip install "statcan-api[polars]"
+uv add pystatcan-client        # or: pip install pystatcan-client
+uv add "pystatcan-client[polars]"        # polars output; or: pip install "pystatcan-client[polars]"
 ```
 
 The import name is `pystatcan` and the command is `statcan`.
@@ -259,7 +259,7 @@ uv run pytest
 uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 ```
 
-statcan-api requires Python 3.12 or newer. In a clone, `uv sync` uses
+pystatcan-client requires Python 3.12 or newer. In a clone, `uv sync` uses
 Python 3.12, set in `.python-version` (uv downloads it if needed). CI runs the
 checks on 3.12.
 
@@ -267,8 +267,8 @@ checks on 3.12.
 
 If you use this wrapper, please cite it (see `CITATION.cff` in the source distribution):
 
-> Morão, H. (2026). *statcan-api* (v0.2.0) [Software].
-> https://github.com/hmorao95/statcan-api
+> Morão, H. (2026). *pystatcan-client* (v0.2.0) [Software].
+> https://github.com/hmorao95/pystatcan-client
 
 Please also credit the data as Statistics Canada asks; see "Data and terms".
 

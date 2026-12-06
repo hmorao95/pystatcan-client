@@ -169,7 +169,7 @@ def test_repr_and_default_session() -> None:
     """A default client builds its own session with the User-Agent."""
     client = StatCan()
     assert "StatCan(" in repr(client)
-    assert "statcan-api" in str(client.session.headers["User-Agent"])
+    assert "pystatcan-client" in str(client.session.headers["User-Agent"])
 
 
 def test_rate_limit_enforced() -> None:

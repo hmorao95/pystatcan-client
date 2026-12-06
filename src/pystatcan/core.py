@@ -107,7 +107,7 @@ __all__ = [
 
 # Package name: the logger and the polars install hint use it.
 _PACKAGE = "pystatcan"
-_DIST = "statcan-api"
+_DIST = "pystatcan-client"
 
 #: Root of the Web Data Service.
 BASE_URL = "https://www150.statcan.gc.ca/t1/wds/rest/"
@@ -161,7 +161,7 @@ _RESPONSE_STATUS = {
 # Failed items named in an error message.
 _SHOWN = 10
 
-_USER_AGENT = user_agent(_DIST, "0.1", "https://github.com/hmorao95/statcan-api")
+_USER_AGENT = user_agent(_DIST, "0.1", "https://github.com/hmorao95/pystatcan-client")
 
 # Columns of a data frame (the default shape), in order.
 _DATA_COLUMNS = [
