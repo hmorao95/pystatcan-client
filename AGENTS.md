@@ -23,10 +23,10 @@ Layout:
   `.github/workflows/docs.yml`, not deployed while the repo is private.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-pinned by git tag in `pyproject.toml`: the package logger, CLI logging and
+a PyPI dependency (`wrapkit>=0.4,<0.5`): the package logger, CLI logging and
 `run()`, `get_with_retries` / `RetryPolicy` / `RateLimit` / `Throttle`,
 `tidy_frame` / `as_polars`, the incremental helpers, `write_frame` and the
-Fire helpers. Fix shared bugs there, release a tag, then bump the pin here.
+Fire helpers. Fix shared bugs there, release it to PyPI, then bump the requirement here.
 Every request (POSTs, GETs and zip downloads) waits on one `Throttle` built
 with `limit=WDS_LIMIT, key="www150.statcan.gc.ca"`; keep the limit at the
 user guide's 25 requests a second and the README's "Request limits" in step
@@ -112,4 +112,6 @@ scoped ignore with a comment explaining why.
 - Releasing (SemVer): move `[Unreleased]` items under a dated section, bump
   the version in `pyproject.toml`, `CITATION.cff`, the README citation and
   `uv.lock`, then `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- The package is not on PyPI; the Publish workflow is manual.
+- The package is on PyPI as `statcan-api`. Publishing a GitHub release runs
+  `.github/workflows/publish.yml` (Trusted Publishing), which checks that the
+  tag, `pyproject.toml` and `CITATION.cff` agree and uploads the build.
