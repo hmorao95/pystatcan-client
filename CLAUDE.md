@@ -15,4 +15,4 @@ Key reminders for this repo:
 - Releases bump the version in `pyproject.toml`, `CITATION.cff`, the README
   citation and `uv.lock` together. Publishing a GitHub release uploads to PyPI (`publish.yml`).
 - Citation and data terms: keep `CITATION.cff`, the README citation and the README
-  "Data and terms" section up to date; never commit or ship Statistics Canada data.
+  "Data and terms" section up to date; commit or ship nothing that Statistics Canada's terms forbid redistributing.
