@@ -1,0 +1,208 @@
+"""Checks and normalisation of the arguments: vectors, product ids and table numbers, coordinates and period counts. No HTTP."""
+
+from __future__ import annotations
+
+import re  # Parses vector, table and coordinate spellings.
+from collections.abc import Iterable  # Argument shapes.
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    # polars is an optional extra, imported lazily at runtime (as_polars).
+
+# Number of dimensions in a coordinate: shorter ones are padded with zeros.
+_COORDINATE_LENGTH = 10
+
+
+# --------------------------------------------------------------------------- #
+# Argument parsing
+# --------------------------------------------------------------------------- #
+# Separators between several values given as one string.
+_SEPARATORS = re.compile(r"[,;\s]+")
+
+
+def _split(values: object) -> list[object]:
+    """
+    Turn one value, a separated string or an iterable into a flat list.
+
+    Args:
+        values (object): ``"v1, v2"``, ``"v1;v2"``, ``123``, or an iterable
+            of those.
+
+    Returns:
+        list[object]: The single values, empty strings dropped.
+    """
+    if isinstance(values, str):
+        return [v for v in _SEPARATORS.split(values.strip()) if v]
+    if isinstance(values, Iterable):
+        out: list[object] = []
+        for value in values:
+            out.extend(_split(value))
+        return out
+    return [values]
+
+
+def _vector_id(value: object) -> int:
+    """
+    Read a vector as its number.
+
+    Args:
+        value (object): ``"v41690973"``, ``"V41690973"``, ``"41690973"`` or
+            ``41690973``.
+
+    Returns:
+        int: The vector number.
+
+    Raises:
+        ValueError: If the value is not a vector.
+    """
+    text = str(value).strip()
+    match = re.fullmatch(r"[vV]?(\d{1,12})", text)
+    if isinstance(value, bool) or match is None or int(match.group(1)) == 0:
+        msg = f"Not a vector: {value!r} (expected e.g. 'v41690973' or 41690973)."
+        raise ValueError(msg)
+    return int(match.group(1))
+
+
+def _vector_ids(vectors: object) -> list[int]:
+    """
+    Read one or several vectors, dropping repeats but keeping the order.
+
+    Args:
+        vectors (object): A vector, a separated string or an iterable.
+
+    Returns:
+        list[int]: The vector numbers.
+
+    Raises:
+        ValueError: If no vector is given or one is not a vector.
+    """
+    ids = list(dict.fromkeys(_vector_id(v) for v in _split(vectors)))
+    if not ids:
+        msg = "No vector given."
+        raise ValueError(msg)
+    return ids
+
+
+def _product_id(table: object) -> int:
+    """
+    Read a table as its eight-digit product id.
+
+    The table number as printed on the website, ``18-10-0004-01``, ends with a
+    two-digit view number that the WDS does not use; it is dropped.
+
+    Args:
+        table (object): ``18100004``, ``"18-10-0004-01"``, ``"1810000401"`` or
+            ``"18100004"``.
+
+    Returns:
+        int: The product id.
+
+    Raises:
+        ValueError: If the value is not a table number.
+    """
+    digits = re.sub(r"[\s-]", "", str(table))
+    eight, ten = 8, 10
+    if (
+        isinstance(table, bool)
+        or not digits.isdigit()
+        or len(digits) not in {eight, ten}
+    ):
+        msg = f"Not a table number: {table!r} (expected e.g. 18100004 or '18-10-0004-01')."
+        raise ValueError(msg)
+    return int(digits[:eight])
+
+
+def table_number(product_id: object) -> str:
+    """
+    Spell a product id as the table number printed on the website.
+
+    Args:
+        product_id (object): A table, in any spelling :func:`_product_id`
+            reads.
+
+    Returns:
+        str: For example ``"18-10-0004-01"`` for ``18100004``.
+    """
+    text = f"{_product_id(product_id):08d}"
+    return f"{text[:2]}-{text[2:4]}-{text[4:]}-01"
+
+
+def _coordinate(value: object) -> str:
+    """
+    Spell a coordinate with all ten positions.
+
+    Args:
+        value (object): Member ids joined by dots, such as ``"2.2"``; missing
+            trailing positions are zeros.
+
+    Returns:
+        str: The coordinate, such as ``"2.2.0.0.0.0.0.0.0.0"``.
+
+    Raises:
+        ValueError: If it is not a dotted list of at most ten member ids.
+    """
+    parts = str(value).strip().split(".")
+    if not all(p.isdigit() for p in parts) or len(parts) > _COORDINATE_LENGTH:
+        msg = f"Not a coordinate: {value!r} (expected member ids joined by dots, e.g. '2.2')."
+        raise ValueError(msg)
+    parts += ["0"] * (_COORDINATE_LENGTH - len(parts))
+    return ".".join(str(int(p)) for p in parts)
+
+
+def _coordinates(values: object) -> list[str]:
+    """
+    Read one or several coordinates, dropping repeats but keeping the order.
+
+    Args:
+        values (object): A coordinate, a string of several separated by
+            commas, semicolons or spaces, or an iterable.
+
+    Returns:
+        list[str]: The coordinates with all ten positions.
+
+    Raises:
+        ValueError: If no coordinate is given.
+    """
+    if isinstance(values, float):
+        # Fire, or a caller, may pass 2.2 as a number.
+        values = repr(values)
+    coords = list(dict.fromkeys(_coordinate(v) for v in _split(values)))
+    if not coords:
+        msg = "No coordinate given."
+        raise ValueError(msg)
+    return coords
+
+
+def _periods(value: int) -> int:
+    """
+    Check a number of latest periods.
+
+    Args:
+        value (int): The number of periods.
+
+    Returns:
+        int: The same number.
+
+    Raises:
+        ValueError: If it is not a positive whole number.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        msg = f"periods must be a positive whole number, got {value!r}."
+        raise ValueError(msg)
+    return value
+
+
+def _chunks(items: Sequence[Any], size: int) -> list[Sequence[Any]]:
+    """
+    Split a list into consecutive batches.
+
+    Args:
+        items (Sequence[Any]): The list.
+        size (int): The batch size.
+
+    Returns:
+        list[Sequence[Any]]: The batches.
+    """
+    return [items[i : i + size] for i in range(0, len(items), size)]

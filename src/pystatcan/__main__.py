@@ -1,13 +1,10 @@
 """
-Module entry point enabling ``python -m pystatcan``.
+Run the command-line interface as ``python -m pystatcan``.
 
-Delegates to :func:`pystatcan.core.main`, the same entry point as the
-``statcan`` console script.
+The ``statcan`` console script runs the same :func:`pystatcan.cli.cli`.
 """
 
-from __future__ import annotations
-
-from pystatcan.core import main
+from pystatcan.cli import cli
 
 if __name__ == "__main__":
-    main()
+    cli()

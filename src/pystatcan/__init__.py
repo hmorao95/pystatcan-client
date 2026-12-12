@@ -2,8 +2,9 @@
 Public package interface for :mod:`pystatcan`.
 
 A typed wrapper for the Statistics Canada Web Data Service (WDS). The
-implementation lives in :mod:`pystatcan.core`; the names most callers need are
-re-exported here, so ``from pystatcan import StatCan`` is enough.
+implementation lives in the modules of this package (:mod:`pystatcan.client`,
+:mod:`pystatcan.cli`, ...); the names most callers need are re-exported here,
+so ``from pystatcan import StatCan`` is enough.
 
 Exports:
     StatCan: The client.
@@ -21,17 +22,13 @@ Exports:
 
 from __future__ import annotations
 
-from pystatcan.core import (
-    BASE_URL,
-    VECTORS_PER_REQUEST,
-    WDS_LIMIT,
-    ReleaseWindowError,
-    StatCan,
-    StatCanError,
-    TableUnavailableError,
-    main,
-    table_number,
-)
+from pystatcan.cli import main
+from pystatcan.client import BASE_URL, VECTORS_PER_REQUEST, WDS_LIMIT, StatCan
+from pystatcan.exceptions import ReleaseWindowError, StatCanError, TableUnavailableError
+from pystatcan.selection import table_number
+
+#: The package version (kept equal to pyproject.toml and CITATION.cff).
+__version__ = "0.2.0"
 
 __all__ = [
     "BASE_URL",

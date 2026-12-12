@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Code moved to the standard wrapper layout: `core.py` is split into
+  `client.py` (`StatCan`, the only module that makes HTTP requests),
+  `cli.py` (the Fire CLI), `exceptions.py`, `selection.py`, `periods.py`,
+  `answers.py` and `frames.py`; the console script now targets
+  `pystatcan.cli:cli`, and the package defines `__version__`. Public
+  imports from `pystatcan` are unchanged (`pystatcan.main` is the same
+  function as `pystatcan.cli.cli`).
 - Development: the pre-commit hooks are pinned to commit SHAs and now also
   validate `pyproject.toml`, check that `uv.lock` is current and lint the
   workflows (zizmor, actionlint, check-github-workflows). The repository

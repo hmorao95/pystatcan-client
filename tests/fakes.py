@@ -1,0 +1,164 @@
+"""
+Fakes of the WDS and of requests, shared by the tests.
+
+A fake session serves the trimmed real WDS answers in ``tests/fixtures`` by
+WDS method.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from pathlib import Path
+from typing import Any, cast
+
+import requests
+
+from pystatcan import (
+    StatCan,
+    client,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+CPI = 41690973
+LFS = 2062811
+
+
+def load_fixture(name: str) -> Any:
+    """Read a fixture as JSON."""
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+class FakeResponse:
+    """A minimal stand-in for :class:`requests.Response`."""
+
+    def __init__(
+        self,
+        status: int,
+        body: object = None,
+        *,
+        content: bytes | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        """Keep the status and body (JSON or raw bytes)."""
+        self.status_code = status
+        self._body = body
+        if content is None:
+            content = b"" if body is None else json.dumps(body).encode()
+        self.content = content
+        self.text = content.decode("utf-8", errors="replace")
+        self.headers = headers or {}
+
+    def json(self) -> Any:
+        """Decode the body."""
+        return json.loads(self.content)
+
+    def iter_content(self, chunk_size: int = 1) -> list[bytes]:
+        """Yield the body in chunks."""
+        return [
+            self.content[i : i + chunk_size]
+            for i in range(0, len(self.content), chunk_size)
+        ]
+
+
+class FakeSession:
+    """Answers by WDS method name and records every call."""
+
+    def __init__(self, routes: dict[str, Any]) -> None:
+        """Keep the method -> answer routes."""
+        self.routes = routes
+        self.calls: list[tuple[str, str, Any]] = []
+        self.headers: dict[str, str] = {}
+
+    def _answer(self, url: str, payload: Any) -> FakeResponse:
+        """Pick the answer for a URL."""
+        name = url.removeprefix(client.BASE_URL)
+        key = next(
+            (
+                k
+                for k in self.routes
+                if name == k or name.startswith(k + "/") or url == k
+            ),
+            None,
+        )
+        if key is None:
+            return FakeResponse(404, {"message": "Not data found"})
+        route = self.routes[key]
+        if isinstance(route, list):
+            return cast("FakeResponse", route.pop(0) if len(route) > 1 else route[0])
+        if callable(route):
+            return cast("FakeResponse", route(payload))
+        return cast("FakeResponse", route)
+
+    def get(self, url: str, params: Any = None, **_kwargs: Any) -> FakeResponse:
+        """Answer a GET."""
+        self.calls.append(("GET", url, params))
+        return self._answer(url, params)
+
+    def post(self, url: str, json: Any = None, **_kwargs: Any) -> FakeResponse:
+        """Answer a POST."""
+        self.calls.append(("POST", url, json))
+        return self._answer(url, json)
+
+
+def ok_answer(name: str) -> FakeResponse:
+    """A 200 answer holding a fixture."""
+    return FakeResponse(200, load_fixture(name))
+
+
+def base_routes() -> dict[str, Any]:
+    """Routes every data call needs: code sets and series information."""
+    return {
+        "getCodeSets": ok_answer("code_sets.json"),
+        "getSeriesInfoFromVector": ok_answer("series_info_vectors.json"),
+    }
+
+
+def make_client(routes: dict[str, Any], **kwargs: Any) -> tuple[StatCan, FakeSession]:
+    """A client on a fake session."""
+    session = FakeSession({**base_routes(), **routes})
+    options: dict[str, Any] = {"max_retries": 0}
+    options.update(kwargs)
+    client = StatCan(session=cast("requests.Session", session), **options)
+    return client, session
+
+
+def called_methods(session: FakeSession) -> list[str]:
+    """The WDS methods called, in order."""
+    return [
+        url.removeprefix(client.BASE_URL).split("/")[0] for _, url, _ in session.calls
+    ]
+
+
+# --------------------------------------------------------------------------- #
+# Full tables
+# --------------------------------------------------------------------------- #
+def zip_bytes() -> bytes:
+    """A small zip shaped like a full-table download."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        zf.writestr("18100004.csv", "REF_DATE,VALUE\n2026-10,170.4\n")
+        zf.writestr("18100004_MetaData.csv", "Cube Title\nCPI\n")
+    return buffer.getvalue()
+
+
+def zip_routes() -> dict[str, Any]:
+    """The URL answer and the zip itself."""
+    return {
+        "getFullTableDownloadCSV": ok_answer("full_table_csv.json"),
+        "https://www150.statcan.gc.ca/n1/tbl/csv/18100004-eng.zip": FakeResponse(
+            200, content=zip_bytes()
+        ),
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Export and incremental updates
+# --------------------------------------------------------------------------- #
+def range_client() -> tuple[StatCan, FakeSession]:
+    """A client whose range answer is the CPI fixture."""
+    return make_client(
+        {"getDataFromVectorByReferencePeriodRange": ok_answer("ref_period_range.json")}
+    )
