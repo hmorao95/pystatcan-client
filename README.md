@@ -2,10 +2,12 @@
 
 [![PyPI](https://img.shields.io/pypi/v/pystatcan-client.svg)](https://pypi.org/project/pystatcan-client/)
 [![CI](https://github.com/hmorao95/pystatcan-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pystatcan-client/actions/workflows/ci.yml)
+[![Docs](https://github.com/hmorao95/pystatcan-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/pystatcan-client/actions/workflows/docs.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
+[![zizmor](https://img.shields.io/badge/%F0%9F%8C%88-zizmor-white?labelColor=white)](https://zizmor.sh/)
 [![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](https://keepachangelog.com)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/license/mit)
 
@@ -238,6 +240,53 @@ CLI shows warnings on stderr; raise the detail or keep a full log:
 uv run statcan --log-level INFO latest v41690973
 uv run statcan --log-file run.log data v41690973 2020
 ```
+
+## Layout
+
+<!-- docs-layout-start -->
+
+The package follows the [layout shared by every wrapkit-based
+wrapper](https://github.com/hmorao95/wrapkit#wrapper-layout): `client.py` is
+the only module that makes HTTP requests and `cli.py` holds the command line
+and its entry point `pystatcan.cli:cli`.
+
+```text
+src/pystatcan/
+  __init__.py         Public package interface for `pystatcan`.
+  __main__.py         Run the command-line interface as `python -m pystatcan`.
+  answers.py          The WDS answers, checked and unwrapped.
+  cli.py              Command-line interface of `statcan`.
+  client.py           Client for the Statistics Canada Web Data Service (WDS).
+  exceptions.py       Exceptions raised by `pystatcan`.
+  frames.py           The data-point frames: the long frame and its columns,
+                      the code lookups, the scaling and the tidy shape. No
+                      HTTP.
+  periods.py          Reference-period labels turned into dates, the
+                      release-time bounds and the current day in Ottawa. No
+                      HTTP.
+  selection.py        Checks and normalisation of the arguments: vectors,
+                      product ids and table numbers, coordinates and period
+                      counts. No HTTP.
+tests/
+  conftest.py         Shared pytest fixtures.
+  fakes.py            Fakes of the WDS and of requests, shared by the tests.
+  test_answers.py     Tests for `pystatcan.answers`.
+  test_cli.py         Tests for `pystatcan.cli`; the network is faked.
+  test_client.py      Tests for `pystatcan.client`, on trimmed real WDS
+                      answers.
+  test_exceptions.py  Tests for `pystatcan.exceptions`.
+  test_frames.py      Tests for `pystatcan.frames`.
+  test_init.py        Tests for the package interface: exports and versions.
+  test_live.py        Live smoke test against the WDS (opt in with `-m live`).
+  test_main.py        Tests for `python -m pystatcan`.
+  test_periods.py     Tests for `pystatcan.periods`.
+  test_selection.py   Tests for `pystatcan.selection`.
+  fixtures/           Recorded or synthetic answers; NOTICE.md gives their
+                      source.
+docs/                 Sphinx site.
+```
+
+<!-- docs-layout-end -->
 
 ## Development
 
