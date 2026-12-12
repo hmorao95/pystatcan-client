@@ -9,12 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Development: the pre-commit hooks are pinned to commit SHAs and now also
+  validate `pyproject.toml`, check that `uv.lock` is current and lint the
+  workflows (zizmor, actionlint, check-github-workflows). The repository
+  gained a pull request template and an `.editorconfig`.
 - Renamed to `pystatcan-client` (was `statcan-api`): the PyPI distribution and the repository (and the console command, where it carried the old name). The import package is unchanged.
 - Published to PyPI as `pystatcan-client`; wrapkit now comes from PyPI.
 - **Breaking:** Python 3.12 is now the minimum supported version (3.10 reached
   end of life in October 2026); 3.10 and 3.11 users keep the last release that
   supports them (0.1.0). CI runs on 3.12.
 - Lock refreshed; soupsieve 4.x (security fixes).
+
+### Security
+
+- The workflows pin every action to a commit SHA, check out without keeping
+  the token (`persist-credentials: false`), and give write permissions only
+  to the job that needs them. Dependabot waits seven days before proposing a
+  new release.
 
 ## [0.1.0] - 2026-12-05
 
