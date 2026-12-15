@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Security
 
+- Requires wrapkit 0.5 (was 0.4.0 or later), which carries wrapkit 0.4.1's
+  security fixes. Excel output stored text starting with `=` from the source
+  as a live formula, which ran when the file was opened; it is now stored as
+  text. A secret logged by a child logger reached the console and
+  `--log-file` unmasked. An unexpected CLI error printed its traceback, with
+  any secret in a URL, in clear; it is now masked and exits 1.
 - The workflows pin every action to a commit SHA, check out without keeping
   the token (`persist-credentials: false`), and give write permissions only
   to the job that needs them. Dependabot waits seven days before proposing a
