@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Require wrapkit 0.6 (`wrapkit>=0.6,<0.7`), whose `write_frame`
+  refuses Excel output to a `.xls` name instead of writing an `.xlsx`
+  workbook under it.
 - Development: the pre-commit hooks are pinned to commit SHAs and now also
   validate `pyproject.toml`, check that `uv.lock` is current and lint the
   workflows (zizmor, actionlint, check-github-workflows). The repository
