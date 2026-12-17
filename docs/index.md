@@ -7,25 +7,11 @@ A small, typed Python wrapper for the Statistics Canada Web Data Service
 from pystatcan import StatCan
 ```
 
-## Usage from Python
-
-```{include} ../README.md
-:start-after: "## Usage from Python"
-:end-before: "## Request limits"
-```
-
 ## Request limits
 
 ```{include} ../README.md
 :start-after: "## Request limits"
 :end-before: "## Command line"
-```
-
-## Command line
-
-```{include} ../README.md
-:start-after: "## Command line"
-:end-before: "## Logging"
 ```
 
 ## Data and terms
@@ -36,8 +22,17 @@ from pystatcan import StatCan
 
 ```{toctree}
 :maxdepth: 2
+:caption: Guide
+
+installation
+usage
+```
+
+```{toctree}
+:maxdepth: 2
 :caption: Reference
 
+layout
 api
 changelog
 ```

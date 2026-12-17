@@ -41,4 +41,6 @@ Constants
 Command line
 ------------
 
-.. autofunction:: pystatcan.main
+.. autofunction:: pystatcan.cli.cli
+
+``pystatcan.main`` is the same function, under its former name.

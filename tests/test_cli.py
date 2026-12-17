@@ -1,0 +1,98 @@
+"""Tests for :mod:`pystatcan.cli`; the network is faked."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, cast
+
+import fire
+import pytest
+import requests
+
+from fakes import FakeSession, base_routes, ok_answer, zip_routes
+from pystatcan import (
+    StatCan,
+)
+from pystatcan import cli as cli_module
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeSession:
+    """Make the CLI use a fake session, writing bare names under tmp_path."""
+    routes = {
+        "getAllCubesListLite": ok_answer("cubes_list_lite.json"),
+        "getCubeMetadata": ok_answer("cube_metadata_18100004.json"),
+        "getDataFromVectorsAndLatestNPeriods": ok_answer("latest_n_lfs.json"),
+        "getDataFromCubePidCoordAndLatestNPeriods": ok_answer("coord_latest_n.json"),
+        "getDataFromVectorByReferencePeriodRange": ok_answer("ref_period_range.json"),
+        "getBulkVectorDataByRange": ok_answer("bulk_by_release.json"),
+        "getChangedCubeList": ok_answer("changed_cube_list.json"),
+        **zip_routes(),
+    }
+    session = FakeSession({**base_routes(), **routes})
+    real = StatCan
+
+    def fake() -> StatCan:
+        return real(session=cast("requests.Session", session))
+
+    monkeypatch.setattr(cli_module, "StatCan", fake)
+    monkeypatch.chdir(tmp_path)
+    cli_module._keep_text()
+    return session
+
+
+def _run(*args: str) -> Any:
+    """Drive the CLI through Fire."""
+    return fire.Fire(cli_module._Cli, command=list(args))
+
+
+def test_cli_commands(cli: FakeSession, tmp_path: Path) -> None:
+    """Every command returns text or writes a file."""
+    assert "18-10-0004-01" in _run("tables", "--search", "consumer price")
+    assert "Geography" in _run("dimensions", "18-10-0004-01")
+    assert "Persons" in _run("series-info", "v2062811,v41690973")
+    assert "21124.0" in _run("latest", "v2062811", "--periods", "3")
+    assert "170.4" in _run("coordinate", "18100004", "2.2", "--periods", "2")
+    assert "168.5" in _run("data", "v41690973", "2026-06", "2026-08")
+    assert "170.3" in _run("released", "v41690973", "2026-10-01", "--tidy=True")
+    assert "Wrote" in _run("changed-tables", "2026-11-16", "--out", "changed.csv")
+    assert (tmp_path / "outputs" / "changed.csv").exists()
+    assert "units" in _run("code-set", "scalar")
+    assert "Wrote" in _run("download-table", "18100004")
+    assert (tmp_path / "outputs" / "18100004-en.zip").exists()
+    assert "6 new/revised" in _run(
+        "update-csv", "cpi.csv", "v41690973", "2026-06", "2026-08", "--scale=True"
+    )
+    assert "Wrote" in _run("tables", "--out", "tables.json")
+
+
+def test_cli_changed_series(cli: FakeSession) -> None:
+    """The changed-series command prints an empty list on 404."""
+    assert "vector" in _run("changed-series")
+
+
+def test_main_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+    cli: FakeSession,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An expected error prints a message and exits 1."""
+    monkeypatch.setattr("sys.argv", ["statcan", "latest", "notavector"])
+    with pytest.raises(SystemExit) as info:
+        cli_module.cli()
+    assert info.value.code == 1
+    assert "Error: Not a vector" in capsys.readouterr().err
+
+
+def test_main_success(
+    monkeypatch: pytest.MonkeyPatch,
+    cli: FakeSession,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A bare --tidy flag before a positional argument still works."""
+    monkeypatch.setattr("sys.argv", ["statcan", "latest", "--tidy", "v2062811"])
+    cli_module.cli()
+    assert "Persons in thousands" in capsys.readouterr().out

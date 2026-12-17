@@ -24,5 +24,5 @@ def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     recorded: list[float] = []
     monkeypatch.setattr(wrapkit.http, "_SHARED", {})
     monkeypatch.setattr("wrapkit.http.time.sleep", recorded.append)
-    monkeypatch.setattr("pystatcan.core.time.sleep", recorded.append)
+    monkeypatch.setattr("pystatcan.client.time.sleep", recorded.append)
     return recorded

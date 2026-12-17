@@ -14,10 +14,26 @@ CSV zips, and has a python-fire CLI (`statcan`). No API key.
 
 Layout:
 
-- `src/pystatcan/`: the package (`core.py` is the whole implementation;
-  `__init__.py` re-exports; `__main__.py` enables `python -m pystatcan`).
+- `src/pystatcan/`: the package.
+  - `__init__.py`: re-exports the public API and holds `__version__`.
+  - `__main__.py`: only enables `python -m pystatcan` (runs `cli.cli`).
+  - `cli.py`: the Fire CLI (`_Cli`, `_show`, `_keep_text`) and the
+    console-script entry point `cli()`; `main` is the same function, kept
+    for `from pystatcan import main`.
+  - `client.py`: `StatCan`, the only module that makes HTTP requests
+    (`BASE_URL`, `WDS_LIMIT`, `VECTORS_PER_REQUEST`), and the package logger.
+  - `exceptions.py`: `StatCanError`, `ReleaseWindowError`,
+    `TableUnavailableError`.
+  - `selection.py`: vectors, product ids (`table_number`), coordinates,
+    period counts and batching.
+  - `periods.py`: reference-period dates, release-time bounds and `_today`.
+  - `answers.py`: checking and unwrapping WDS answers (`_check_http`,
+    `_json`, `_objects`, `_envelope`) and their error messages.
+  - `frames.py`: the data-point frame, the code lookups, scaling and the
+    tidy shape.
 - `tests/`: pytest suite on trimmed real WDS answers (`tests/fixtures/`, see
-  its `NOTICE.md`; the Open Licence allows redistribution). No network.
+  its `NOTICE.md`; the Open Licence allows redistribution), one
+  `test_<module>.py` per module, plus `test_live.py`. No network.
 - `outputs/`: default destination for CLI extracts (contents gitignored).
 - `docs/`: Sphinx site (MyST pages, autodoc API reference), built by
   `.github/workflows/docs.yml`, not deployed while the repo is private.
@@ -108,11 +124,11 @@ versions in `uv.lock` if it moved them past those.
 
 ## Tests
 
-- Never hit the network: use `_FakeSession` / `_client` in
-  `tests/test_pystatcan.py`; routes are keyed by WDS method name (or full URL
+- Never hit the network: use `FakeSession` / `make_client` in
+  `tests/fakes.py`; routes are keyed by WDS method name (or full URL
   for the zip). An unknown method answers 404 "Not data found".
 - The autouse `sleeps` fixture records sleeps and resets the shared throttle.
-- CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
+- CLI tests drive fire directly: `fire.Fire(cli._Cli, command=[...])`.
 
 ## Writing for human readers
 
@@ -157,11 +173,13 @@ Canada's terms forbid redistributing is committed or shipped in the package.
 - Work on a branch, open a PR, squash-merge once CI is green.
 - Commit as the repo owner. Do not skip hooks.
 - Releasing (SemVer): move `[Unreleased]` items under a dated section, bump
-  the version in `pyproject.toml`, `CITATION.cff`, the README citation and
+  the version in `pyproject.toml`, `__version__` in
+  `src/pystatcan/__init__.py`, `CITATION.cff`, the README citation and
   `uv.lock`, then `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
 - The package is on PyPI as `pystatcan-client`. Publishing a GitHub release runs
   `.github/workflows/publish.yml` (Trusted Publishing), which checks that the
-  tag, `pyproject.toml` and `CITATION.cff` agree and uploads the build.
+  tag, `pyproject.toml`, `CITATION.cff` and
+  `__version__` agree and uploads the build.
 - Workflow actions are pinned to commit SHAs (the version in a comment);
   Dependabot keeps the pins current, offering only releases at least seven
   days old.
