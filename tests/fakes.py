@@ -102,6 +102,13 @@ class FakeSession:
         self.calls.append(("POST", url, json))
         return self._answer(url, json)
 
+    def request(
+        self, method: str, url: str, json: Any = None, **kwargs: Any
+    ) -> FakeResponse:
+        """Answer a request other than a GET (wrapkit sends a POST this way)."""
+        assert method == "POST"
+        return self.post(url, json=json, **kwargs)
+
 
 def ok_answer(name: str) -> FakeResponse:
     """A 200 answer holding a fixture."""

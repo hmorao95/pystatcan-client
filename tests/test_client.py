@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import io
+import logging
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,8 @@ import pandas as pd
 import pytest
 import requests
 from wrapkit.http import RateLimitError
+from wrapkit.testing import FakeResponse as WrapkitResponse
+from wrapkit.testing import FakeSession as WrapkitSession
 
 from fakes import (
     CPI,
@@ -36,6 +39,7 @@ from pystatcan import (
     answers,
     frames,
 )
+from pystatcan.client import BASE_URL
 
 
 def test_repr_and_default_session() -> None:
@@ -43,6 +47,57 @@ def test_repr_and_default_session() -> None:
     client = StatCan()
     assert "StatCan(" in repr(client)
     assert "pystatcan-client" in str(client.session.headers["User-Agent"])
+    assert (
+        repr(StatCan(timeout=5, batch_size=20)) == "StatCan(timeout=5, batch_size=20)"
+    )
+
+
+def test_callers_session_keeps_its_user_agent() -> None:
+    """A caller's session with its own User-Agent keeps it (force_user_agent off)."""
+    session = WrapkitSession(WrapkitResponse(json={"status": "SUCCESS", "object": {}}))
+    session.headers["User-Agent"] = "my-app/1.0"
+    StatCan(session=session).code_sets()
+    ((_, url, kwargs),) = session.calls
+    assert url == f"{BASE_URL}getCodeSets"
+    assert "headers" not in kwargs
+
+
+def test_session_without_user_agent_gets_the_clients() -> None:
+    """A session with requests' own User-Agent sends the client's."""
+    session = WrapkitSession(WrapkitResponse(json={"status": "SUCCESS", "object": {}}))
+    sc = StatCan(session=session)
+    sc.code_sets()
+    ((_, _, kwargs),) = session.calls
+    assert kwargs["headers"]["User-Agent"] == sc.user_agent
+
+
+def test_only_the_answers_are_logged(caplog: pytest.LogCaptureFixture) -> None:
+    """No request line: wrapkit's DEBUG answer line names each GET and POST."""
+    client, _ = make_client(
+        {"getCubeMetadata": ok_answer("cube_metadata_18100004.json")}
+    )
+    with caplog.at_level(logging.DEBUG, logger="pystatcan"):
+        client.metadata(18100004)
+    messages = [r.getMessage() for r in caplog.records]
+    assert messages
+    assert all(m.startswith("HTTP 200 for ") for m in messages)
+    assert any(
+        m.startswith("HTTP 200 for metadata of table 18100004 in ") for m in messages
+    )
+
+
+def test_own_session_is_closed() -> None:
+    """A session the client created is closed with it; a caller's is left open."""
+    closed: list[bool] = []
+    sc = StatCan()
+    sc.session.close = lambda: closed.append(True)  # type: ignore[method-assign]
+    with sc:
+        pass
+    assert closed == [True]
+    session = WrapkitSession()
+    with StatCan(session=session):
+        pass
+    assert not session.closed
 
 
 def test_rate_limit_enforced() -> None:
@@ -449,8 +504,9 @@ def test_post_gives_up() -> None:
         raise requests.ConnectionError
 
     client, _ = make_client({"getCubeMetadata": down}, max_retries=1)
-    with pytest.raises(requests.ConnectionError):
+    with pytest.raises(requests.ConnectionError) as excinfo:
         client.metadata(18100004)
+    assert excinfo.value.__cause__ is None
     client, _ = make_client(
         {"getCubeMetadata": FakeResponse(503, {"message": "down"})}, max_retries=1
     )
