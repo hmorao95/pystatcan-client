@@ -7,6 +7,8 @@ Client
 .. autoclass:: pystatcan.StatCan
    :members:
    :show-inheritance:
+   :exclude-members: distribution, project_url, default_base_url, default_timeout,
+      rate_limit, throttle_key, logger, error_class, force_user_agent
 
 Errors
 ------

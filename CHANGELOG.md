@@ -9,7 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
-- Require wrapkit 0.7 (`wrapkit>=0.7,<0.8`).
+- `StatCan` is built on wrapkit's `BaseClient` (`wrapkit.client`), which now
+  provides the session handling, the User-Agent, the timeout, the retries
+  and the throttle; this needs wrapkit 0.7 (`wrapkit>=0.7,<0.8`). The
+  constructor, methods, return values, errors and their messages, the
+  limit, `repr` and the CLI are unchanged; nothing is cached, as before.
+  Small differences:
+  - the client can be used in a `with` block or closed with `close()`,
+    which closes a session it created (a caller's is left open), and it has
+    `user_agent` and `retries` attributes; `session` is now a read-only
+    property;
+  - the User-Agent carries the installed version
+    (`pystatcan-client/<version>`) instead of `0.1`;
+  - a caller's session that still has requests' own User-Agent
+    (`python-requests/...`) now sends the client's; a session with a
+    User-Agent of its own keeps it, as before;
+  - a transport error (`requests.ConnectionError`, ...) is re-raised as the
+    same type without the original exception chained to it;
+  - POSTs now share the GETs' retry loop: an SSL error other than a failed
+    certificate check is retried like a dropped connection (it was raised
+    at once), the DEBUG line for a POST answer gives the time taken
+    (`HTTP 200 for <what> in 0.12s`), and a `Retry-After` longer than the
+    policy allows is logged as a warning before the error is raised.
 - Require wrapkit 0.6 (`wrapkit>=0.6,<0.7`), whose `write_frame`
   refuses Excel output to a `.xls` name instead of writing an `.xlsx`
   workbook under it.

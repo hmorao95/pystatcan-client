@@ -22,6 +22,9 @@ Layout:
     for `from pystatcan import main`.
   - `client.py`: `StatCan`, the only module that makes HTTP requests
     (`BASE_URL`, `WDS_LIMIT`, `VECTORS_PER_REQUEST`), and the package logger.
+    `StatCan` is built on wrapkit's `BaseClient`, which owns the session
+    (`close`, `with`), the User-Agent, the timeout, the retries and the
+    throttle.
   - `exceptions.py`: `StatCanError`, `ReleaseWindowError`,
     `TableUnavailableError`.
   - `selection.py`: vectors, product ids (`table_number`), coordinates,
@@ -39,8 +42,9 @@ Layout:
   `.github/workflows/docs.yml`, not deployed while the repo is private.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-a PyPI dependency (`wrapkit>=0.7,<0.8`): the package logger, CLI logging and
-`run()`, `get_with_retries` / `RetryPolicy` / `RateLimit` / `Throttle`,
+a PyPI dependency (`wrapkit>=0.7,<0.8`): the client base class
+(`wrapkit.client.BaseClient`, with `RateLimit`, the throttle and the
+retries), the package logger, CLI logging and `run()`,
 `tidy_frame` / `as_polars`, the incremental helpers, `write_frame` and the
 Fire helpers. Fix shared bugs there, release it to PyPI, then bump the requirement here.
 Every request (POSTs, GETs and zip downloads) waits on one `Throttle` built
@@ -115,8 +119,17 @@ versions in `uv.lock` if it moved them past those.
 - **Exceptions**: assign the message to `msg`, then raise. API errors are
   `StatCanError` (a `RuntimeError`) and its subclasses.
 - **HTTP**: every request goes through `StatCan._get` or `StatCan._post`
-  (and `download_table`, which uses the same throttle and retry policy).
-  Tests stub the session.
+  (and `download_table`), which hand it to `BaseClient._send`: one
+  throttle and one retry policy for GETs, POSTs and zip downloads. The
+  `BaseClient` hooks keep the WDS's behaviour: `_check` raises
+  `ReleaseWindowError` for HTTP 409 and `StatCanError` for other errors
+  (`answers._check_http`; a download's error names only the status),
+  `_decode_json` refuses an answer that is not JSON (`answers._json`),
+  `_announce` logs no request line (wrapkit's DEBUG answer line names each
+  request) and `_repr_fields` adds `batch_size`. `force_user_agent` stays
+  off: a session the client creates carries the client's User-Agent, a
+  caller's session keeps its own. Tests stub the session; `FakeSession`
+  answers wrapkit's `session.request("POST", ...)` as a POST.
 - **No response cache**: nothing is stored on disk unless the user asks
   (`to_*`, `update_csv`, `download_table(path=...)`, `--out`). The only memos
   are in memory, per client: code sets, table list, table metadata and series
@@ -127,7 +140,10 @@ versions in `uv.lock` if it moved them past those.
 - Never hit the network: use `FakeSession` / `make_client` in
   `tests/fakes.py`; routes are keyed by WDS method name (or full URL
   for the zip). An unknown method answers 404 "Not data found".
-- The autouse `sleeps` fixture records sleeps and resets the shared throttle.
+- `tests/conftest.py` loads `wrapkit.testing` (`pytest_plugins`); its autouse
+  `sleeps` fixture turns on `wrapkit_sleeps` (sleeps recorded, not slept,
+  on a clock that moves only by them) and `wrapkit_fresh_throttles`. Never
+  patch `wrapkit.http` internals.
 - CLI tests drive fire directly: `fire.Fire(cli._Cli, command=[...])`.
 
 ## Writing for human readers

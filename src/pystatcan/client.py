@@ -58,21 +58,13 @@ Example:
 from __future__ import annotations
 
 import re  # Parses vector, table and coordinate spellings.
-import time  # Waits between POST retries.
 from pathlib import Path  # Output paths.
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING, Any, Literal, overload, override
 
 import pandas as pd  # The tabular type returned throughout.
-import requests  # HTTP client for the WDS.
+from wrapkit.client import BaseClient
 from wrapkit.frames import as_polars as _to_polars
-from wrapkit.http import (
-    RETRY_ERRORS,
-    RateLimit,
-    RetryPolicy,
-    Throttle,
-    get_with_retries,
-    user_agent,
-)
+from wrapkit.http import RateLimit
 from wrapkit.incremental import read_existing, select_new, upsert
 from wrapkit.io import write_frame
 from wrapkit.log import package_logger
@@ -111,6 +103,7 @@ if TYPE_CHECKING:
 
     # polars is an optional extra, imported lazily at runtime (as_polars).
     import polars as pl
+    import requests
 
 # Package name: the logger and the polars install hint use it.
 _PACKAGE = "pystatcan"
@@ -141,7 +134,8 @@ WDS_LIMIT = RateLimit(
 #: longer lists are split into batches of this size.
 VECTORS_PER_REQUEST = 100
 
-_USER_AGENT = user_agent(_DIST, "0.1", "https://github.com/hmorao95/pystatcan-client")
+# The label of a full-table download: its errors have their own message.
+_DOWNLOAD = "download of table "
 
 _log = package_logger(_PACKAGE)
 
@@ -149,7 +143,7 @@ _log = package_logger(_PACKAGE)
 # --------------------------------------------------------------------------- #
 # Client
 # --------------------------------------------------------------------------- #
-class StatCan:  # ruff: ignore[too-many-public-methods] - one method per WDS method, plus exports
+class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method per WDS method, plus exports
     """
     Client for the Statistics Canada Web Data Service.
 
@@ -170,7 +164,23 @@ class StatCan:  # ruff: ignore[too-many-public-methods] - one method per WDS met
             :data:`VECTORS_PER_REQUEST`.
         session (requests.Session | None): Optional pre-built HTTP session,
             used as passed.
+
+    The session, User-Agent, timeout, retries and throttle come from
+    :class:`wrapkit.client.BaseClient`; use the client in a ``with`` block,
+    or call ``close()``, to close a session it created.
     """
+
+    distribution = _DIST
+    project_url = "https://github.com/hmorao95/pystatcan-client"
+    default_base_url = BASE_URL
+    default_timeout = 60.0
+    rate_limit = WDS_LIMIT
+    throttle_key = _HOST
+    logger = _log
+    error_class = StatCanError
+    # A caller's session keeps its own User-Agent; the client's goes on a
+    # session it creates (and on a caller's that still has requests' own).
+    force_user_agent = False
 
     def __init__(
         self,
@@ -195,36 +205,103 @@ class StatCan:  # ruff: ignore[too-many-public-methods] - one method per WDS met
         Raises:
             ValueError: If ``batch_size`` is not between 1 and
                 :data:`VECTORS_PER_REQUEST`.
-        """
+            RateLimitError: If ``requests_per_second`` is faster than
+                :data:`WDS_LIMIT`.
+        """  # ruff: ignore[docstring-extraneous-exception] - RateLimitError is raised by wrapkit's Throttle
         if not 1 <= batch_size <= VECTORS_PER_REQUEST:
             msg = f"batch_size must be between 1 and {VECTORS_PER_REQUEST}, got {batch_size!r}."
             raise ValueError(msg)
-        self.timeout = timeout
-        self.batch_size = batch_size
-        self._policy = RetryPolicy(max_retries=max_retries)
+        # BaseClient builds the throttle: WDS_LIMIT, shared under _HOST.
+        super().__init__(
+            timeout=timeout,
+            requests_per_second=requests_per_second,
+            max_retries=max_retries,
+            session=session,
+        )
         if session is None:
-            session = requests.Session()
-            session.headers["User-Agent"] = _USER_AGENT
-        self.session = session
-        self._throttle = Throttle(requests_per_second, _log, limit=WDS_LIMIT, key=_HOST)
+            # A session the client creates carries its User-Agent itself.
+            self.session.headers["User-Agent"] = self.user_agent
+        self.batch_size = batch_size
         # In-memory memos (never on disk).
         self._codes: dict[str, list[dict[str, Any]]] | None = None
         self._cubes: list[dict[str, Any]] | None = None
         self._meta: dict[int, dict[str, Any]] = {}
         self._series: dict[int, dict[str, Any]] = {}
 
-    def __repr__(self) -> str:
+    @override
+    def _repr_fields(self) -> dict[str, object]:
         """
-        Describe the client.
+        Return what ``repr`` shows: the timeout and the batch size.
 
         Returns:
-            str: ``StatCan(timeout=..., batch_size=...)``.
+            dict[str, object]: ``timeout`` and ``batch_size``, giving
+            ``StatCan(timeout=..., batch_size=...)``.
         """
-        return f"StatCan(timeout={self.timeout!r}, batch_size={self.batch_size!r})"
+        return {**super()._repr_fields(), "batch_size": self.batch_size}
 
     # ------------------------------------------------------------------ #
     # HTTP
     # ------------------------------------------------------------------ #
+    @override
+    def _announce(
+        self,
+        method: str,
+        label: str,
+        pairs: list[tuple[str, Any]],
+        body: object = None,
+    ) -> None:
+        """
+        Log nothing before a request: wrapkit's answer line names it.
+
+        The client never logged a request line; the DEBUG line wrapkit
+        writes for each answer (``HTTP 200 for <what> in 0.12s``) is its log
+        of every request.
+
+        Args:
+            method (str): The HTTP method.
+            label (str): What is asked.
+            pairs (list[tuple[str, Any]]): The query parameters.
+            body (object): The JSON body of a POST.
+        """
+        del method, label, pairs, body
+
+    @override
+    def _check(self, resp: requests.Response, label: str) -> None:
+        """
+        Raise the right error for an HTTP error answer.
+
+        A full-table download names only the status; any other answer goes
+        through :func:`~pystatcan.answers._check_http` (HTTP 409 is the
+        release window).
+
+        Args:
+            resp (requests.Response): The final answer (after retries).
+            label (str): What is asked.
+
+        Raises:
+            StatCanError: For a download that failed (status 400 or more).
+        """
+        if label.startswith(_DOWNLOAD):
+            if resp.status_code >= _HTTP_ERROR:
+                msg = f"{label}: HTTP {resp.status_code}"
+                raise StatCanError(msg)
+            return
+        _check_http(resp, label)
+
+    @override
+    def _decode_json(self, resp: requests.Response, label: str) -> Any:
+        """
+        Decode a JSON answer, raising :class:`StatCanError` when it is not JSON.
+
+        Args:
+            resp (requests.Response): The answer.
+            label (str): What is asked.
+
+        Returns:
+            Any: The decoded JSON.
+        """
+        return _json(resp, label)
+
     def _get(
         self, method: str, what: str, params: Mapping[str, str] | None = None
     ) -> Any:  # ruff: ignore[any-type] - decoded JSON
@@ -240,18 +317,8 @@ class StatCan:  # ruff: ignore[too-many-public-methods] - one method per WDS met
         Returns:
             Any: The decoded JSON answer.
         """
-        resp = get_with_retries(
-            self.session,
-            BASE_URL + method,
-            policy=self._policy,
-            throttle=self._throttle,
-            logger=_log,
-            label=what,
-            params=dict(params or {}),
-            timeout=self.timeout,
-        )
-        _check_http(resp, what)
-        return _json(resp, what)
+        resp = self._send("GET", method, params=dict(params or {}), label=what)
+        return self._decode_json(resp, what)
 
     def _post(self, method: str, body: object, what: str) -> Any:  # ruff: ignore[any-type] - decoded JSON
         """
@@ -272,45 +339,9 @@ class StatCan:  # ruff: ignore[too-many-public-methods] - one method per WDS met
         Raises:
             requests.RequestException: The last transport error, once retries
                 are used up, or at once when retrying cannot help.
-        """
-        policy = self._policy
-        attempt = 1
-        while True:
-            self._throttle.wait()
-            try:
-                resp = self.session.post(
-                    BASE_URL + method, json=body, timeout=self.timeout
-                )
-            except requests.RequestException as exc:
-                retryable = isinstance(exc, RETRY_ERRORS) and not isinstance(
-                    exc, requests.exceptions.SSLError
-                )
-                if attempt > policy.max_retries or not retryable:
-                    raise
-                reason = type(exc).__name__
-                wait = policy.wait(attempt)
-            else:
-                header = resp.headers.get("Retry-After")
-                if (
-                    resp.status_code not in policy.statuses
-                    or attempt > policy.max_retries
-                    or policy.gives_up(resp.status_code, header)
-                ):
-                    _log.debug("HTTP %s for %s", resp.status_code, what)
-                    _check_http(resp, what)
-                    return _json(resp, what)
-                reason = f"HTTP {resp.status_code}"
-                wait = policy.wait(attempt, resp.status_code, header)
-            attempt += 1
-            _log.warning(
-                "Retrying POST %s in %.1fs (attempt %d/%d): %s",
-                what,
-                wait,
-                attempt,
-                policy.max_retries + 1,
-                reason,
-            )
-            time.sleep(wait)
+        """  # ruff: ignore[docstring-extraneous-exception] - raised by BaseClient._send
+        resp = self._send("POST", method, json=body, label=what)
+        return self._decode_json(resp, what)
 
     # ------------------------------------------------------------------ #
     # Code sets and tables
@@ -1157,22 +1188,11 @@ class StatCan:  # ruff: ignore[too-many-public-methods] - one method per WDS met
 
         Raises:
             StatCanError: If the download fails.
-        """
+        """  # ruff: ignore[docstring-extraneous-exception] - raised by the _check hook
         url = self.table_csv_url(table, language)
-        what = f"download of table {_product_id(table)}"
-        resp = get_with_retries(
-            self.session,
-            url,
-            policy=self._policy,
-            throttle=self._throttle,
-            logger=_log,
-            label=what,
-            timeout=self.timeout,
-            stream=path is not None,
-        )
-        if resp.status_code >= _HTTP_ERROR:
-            msg = f"{what}: HTTP {resp.status_code}"
-            raise StatCanError(msg)
+        what = f"{_DOWNLOAD}{_product_id(table)}"
+        # _check raises the download's own error message.
+        resp = self._send("GET", url, label=what, stream=path is not None)
         if path is None:
             return resp.content
         out = Path(path)
