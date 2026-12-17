@@ -23,7 +23,7 @@ Layout:
   `.github/workflows/docs.yml`, not deployed while the repo is private.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-a PyPI dependency (`wrapkit>=0.6,<0.7`): the package logger, CLI logging and
+a PyPI dependency (`wrapkit>=0.7,<0.8`): the package logger, CLI logging and
 `run()`, `get_with_retries` / `RetryPolicy` / `RateLimit` / `Throttle`,
 `tidy_frame` / `as_polars`, the incremental helpers, `write_frame` and the
 Fire helpers. Fix shared bugs there, release it to PyPI, then bump the requirement here.
