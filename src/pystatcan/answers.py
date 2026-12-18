@@ -1,23 +1,27 @@
 """
-The WDS answers, checked and unwrapped.
+This module checks and unwraps the WDS answers.
 
 The error message of an answer, the HTTP status check, the JSON decoding,
 the ``{"status", "object"}`` items and envelopes, and the release-window and
 unavailable-table errors. These read responses; they make no request.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re  # Parses vector, table and coordinate spellings.
-from typing import TYPE_CHECKING, Any
+import re  # For finding the message in an error page
+from typing import TYPE_CHECKING, Any  # For type-only imports and untyped JSON values
 
-from pystatcan.exceptions import ReleaseWindowError, StatCanError, TableUnavailableError
+from pystatcan.exceptions import (
+    ReleaseWindowError,  # For HTTP 409 answers
+    StatCanError,  # For the base error
+    TableUnavailableError,  # For WDS status 6 and 7
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping  # For the status item type hint
 
     # polars is an optional extra, imported lazily at runtime (as_polars).
-    import requests
+    import requests  # For the response type hint
 
 # HTTP status the WDS answers while a release is being prepared.
 _HTTP_CONFLICT = 409
@@ -49,7 +53,7 @@ _SHOWN = 10
 # --------------------------------------------------------------------------- #
 def _message(resp: requests.Response) -> str:
     """
-    Return the WDS's message from an error answer, or the start of its body.
+    This function returns the WDS's message from an error answer, or the start of its body.
 
     Args:
         resp (requests.Response): The answer.
@@ -71,7 +75,7 @@ def _message(resp: requests.Response) -> str:
 
 def _check_http(resp: requests.Response, what: str) -> None:
     """
-    Raise the right error for an HTTP error answer.
+    This function raises the right error for an HTTP error answer.
 
     Args:
         resp (requests.Response): The answer.
@@ -99,7 +103,7 @@ def _check_http(resp: requests.Response, what: str) -> None:
 
 def _json(resp: requests.Response, what: str) -> Any:  # ruff: ignore[any-type] - decoded JSON
     """
-    Decode a JSON answer.
+    This function decodes a JSON answer.
 
     Args:
         resp (requests.Response): The answer.
@@ -120,7 +124,7 @@ def _json(resp: requests.Response, what: str) -> Any:  # ruff: ignore[any-type] 
 
 def _failure(obj: object) -> str:
     """
-    Describe one failed item of a list answer.
+    This function describes one failed item of a list answer.
 
     Args:
         obj (object): The item's ``object``: a message or a dict.
@@ -146,7 +150,7 @@ def _failure(obj: object) -> str:
 
 def _raise_unavailable(obj: Mapping[str, Any], what: str) -> None:
     """
-    Raise :class:`TableUnavailableError` for WDS status 6 or 7.
+    This function raises :class:`TableUnavailableError` for WDS status 6 or 7.
 
     Args:
         obj (Mapping[str, Any]): An item's ``object``.
@@ -173,7 +177,7 @@ def _raise_unavailable(obj: Mapping[str, Any], what: str) -> None:
 
 def _objects(payload: object, what: str) -> list[dict[str, Any]]:
     """
-    Unpack a list answer of ``{"status", "object"}`` items.
+    This function unpacks a list answer of ``{"status", "object"}`` items.
 
     Args:
         payload (object): The decoded answer.
@@ -210,7 +214,7 @@ def _objects(payload: object, what: str) -> list[dict[str, Any]]:
 
 def _envelope(payload: object, what: str) -> Any:  # ruff: ignore[any-type] - the object is a list, dict or str
     """
-    Unpack a single ``{"status", "object"}`` answer.
+    This function unpacks a single ``{"status", "object"}`` answer.
 
     Args:
         payload (object): The decoded answer.

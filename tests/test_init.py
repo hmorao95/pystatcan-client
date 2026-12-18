@@ -1,17 +1,17 @@
-"""Tests for the package interface: exports and versions."""
+"""This module tests the package interface: exports and versions."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from pathlib import Path
+from pathlib import Path  # For reading pyproject.toml, CITATION.cff and the README
 
-import pytest
+import pytest  # For approx
 
-import pystatcan
-from pystatcan import cli, client
+import pystatcan  # For the package version and exports
+from pystatcan import cli, client  # For the CLI and client modules
 
 
 def test_version_matches_citation() -> None:
-    """pyproject.toml, CITATION.cff, the README and ``__version__`` agree."""
+    """This function checks that pyproject.toml, CITATION.cff, the README and ``__version__`` agree."""
     root = Path(__file__).resolve().parents[1]
     pyproject = (root / "pyproject.toml").read_text("utf-8")
     citation = (root / "CITATION.cff").read_text("utf-8")
@@ -23,7 +23,7 @@ def test_version_matches_citation() -> None:
 
 
 def test_exports() -> None:
-    """The package exports the same names as before the move to modules."""
+    """This function checks that the package exports the same names as before the move to modules."""
     assert sorted(pystatcan.__all__) == [
         "BASE_URL",
         "ReleaseWindowError",
@@ -39,7 +39,7 @@ def test_exports() -> None:
 
 
 def test_reexports() -> None:
-    """The package re-exports the client and its request limit."""
+    """This function checks that the package re-exports the client and its request limit."""
     assert pystatcan.StatCan is client.StatCan
     assert pystatcan.WDS_LIMIT.requests_per_second == pytest.approx(25.0)
     assert "user-guide" in pystatcan.WDS_LIMIT.source

@@ -1,5 +1,5 @@
 """
-Client for the Statistics Canada Web Data Service (WDS).
+This module provides the client for the Statistics Canada Web Data Service (WDS).
 
 Statistics Canada publishes its data tables (the former CANSIM tables, now
 "cubes" with an eight-digit product id such as ``18100004``) through a keyless
@@ -55,55 +55,74 @@ Example:
     >>> sc.get_data(["v41690973", "v2062811"], start="2020-01", end="2024-12")
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re  # Parses vector, table and coordinate spellings.
-from pathlib import Path  # Output paths.
-from typing import TYPE_CHECKING, Any, Literal, overload, override
+import re  # For normalising search words
+from pathlib import Path  # For the output paths
+from typing import (
+    TYPE_CHECKING,  # For type-only imports
+    Any,  # For untyped JSON values
+    Literal,  # For the output format and shape options
+    overload,  # For the typed data overloads
+    override,  # For marking BaseClient hook overrides
+)
 
-import pandas as pd  # The tabular type returned throughout.
-from wrapkit.client import BaseClient
-from wrapkit.frames import as_polars as _to_polars
-from wrapkit.http import RateLimit
-from wrapkit.incremental import read_existing, select_new, upsert
-from wrapkit.io import write_frame
-from wrapkit.log import package_logger
+import pandas as pd  # For building and typing DataFrames
+from wrapkit.client import BaseClient  # For the shared HTTP client base
+from wrapkit.frames import as_polars as _to_polars  # For converting results to polars
+from wrapkit.http import RateLimit  # For the WDS request limit
+from wrapkit.incremental import (
+    read_existing,  # For reading a prior extract
+    select_new,  # For picking new rows
+    upsert,  # For merging them into a CSV
+)
+from wrapkit.io import write_frame  # For writing frames to files
+from wrapkit.log import package_logger  # For the package logger
 
 from pystatcan.answers import (
-    _HTTP_ERROR,
-    _HTTP_NOT_FOUND,
-    _check_http,
-    _envelope,
-    _json,
-    _objects,
+    _HTTP_ERROR,  # For the HTTP error status
+    _HTTP_NOT_FOUND,  # For the "not found" status
+    _check_http,  # For raising the right HTTP error
+    _envelope,  # For unpacking single answers
+    _json,  # For decoding JSON answers
+    _objects,  # For unpacking list answers
 )
-from pystatcan.exceptions import StatCanError
+from pystatcan.exceptions import StatCanError  # For the base error
 from pystatcan.frames import (
-    _COMPARED,
-    _KEY,
-    _code_map,
-    _drop_factor,
-    _empty_data,
-    _mapped,
-    _points,
-    _tidy,
+    _COMPARED,  # For the columns compared for revisions
+    _KEY,  # For the row key
+    _code_map,  # For the code lookups
+    _drop_factor,  # For dropping a scaled unit's factor
+    _empty_data,  # For the empty data frame
+    _mapped,  # For mapping codes to text
+    _points,  # For flattening data points
+    _tidy,  # For the tidy shape
 )
-from pystatcan.periods import _end_date, _release_bound, _start_date, _today
+from pystatcan.periods import (
+    _end_date,  # For range ends
+    _release_bound,  # For release bounds
+    _start_date,  # For range starts
+    _today,  # For today's date
+)
 from pystatcan.selection import (
-    _chunks,
-    _coordinates,
-    _periods,
-    _product_id,
-    _vector_ids,
-    table_number,
+    _chunks,  # For splitting vector lists into batches
+    _coordinates,  # For padding coordinates
+    _periods,  # For checking period counts
+    _product_id,  # For reading tables as product ids
+    _vector_ids,  # For reading vectors
+    table_number,  # For printing table numbers
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import (
+        Iterable,  # For the series objects type hint
+        Mapping,  # For the parameter, lookup and object type hints
+        Sequence,  # For the vector numbers type hint
+    )
 
     # polars is an optional extra, imported lazily at runtime (as_polars).
-    import polars as pl
-    import requests
+    import polars as pl  # For the polars DataFrame type hint
+    import requests  # For the session and response type hints
 
 # Package name: the logger and the polars install hint use it.
 _PACKAGE = "pystatcan"
@@ -145,7 +164,7 @@ _log = package_logger(_PACKAGE)
 # --------------------------------------------------------------------------- #
 class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method per WDS method, plus exports
     """
-    Client for the Statistics Canada Web Data Service.
+    This class is the client for the Statistics Canada Web Data Service.
 
     Construct once and reuse. Requests share one HTTP session and wait on one
     throttle held to :data:`WDS_LIMIT` (25 requests a second), shared by every
@@ -191,7 +210,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         session: requests.Session | None = None,
     ) -> None:
         """
-        Set up the client; no request is sent.
+        This method sets up the client; no request is sent.
 
         Args:
             timeout (float): Seconds to wait for an answer.
@@ -231,7 +250,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     @override
     def _repr_fields(self) -> dict[str, object]:
         """
-        Return what ``repr`` shows: the timeout and the batch size.
+        This method returns what ``repr`` shows: the timeout and the batch size.
 
         Returns:
             dict[str, object]: ``timeout`` and ``batch_size``, giving
@@ -251,7 +270,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         body: object = None,
     ) -> None:
         """
-        Log nothing before a request: wrapkit's answer line names it.
+        This method logs nothing before a request: wrapkit's answer line names it.
 
         The client never logged a request line; the DEBUG line wrapkit
         writes for each answer (``HTTP 200 for <what> in 0.12s``) is its log
@@ -268,7 +287,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     @override
     def _check(self, resp: requests.Response, label: str) -> None:
         """
-        Raise the right error for an HTTP error answer.
+        This method raises the right error for an HTTP error answer.
 
         A full-table download names only the status; any other answer goes
         through :func:`~pystatcan.answers._check_http` (HTTP 409 is the
@@ -291,7 +310,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     @override
     def _decode_json(self, resp: requests.Response, label: str) -> Any:
         """
-        Decode a JSON answer, raising :class:`StatCanError` when it is not JSON.
+        This method decodes a JSON answer, raising :class:`StatCanError` when it is not JSON.
 
         Args:
             resp (requests.Response): The answer.
@@ -306,7 +325,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         self, method: str, what: str, params: Mapping[str, str] | None = None
     ) -> Any:  # ruff: ignore[any-type] - decoded JSON
         """
-        GET one WDS method, retrying transient failures.
+        This method gets one WDS method, retrying transient failures.
 
         Args:
             method (str): The method and any path arguments, such as
@@ -322,7 +341,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def _post(self, method: str, body: object, what: str) -> Any:  # ruff: ignore[any-type] - decoded JSON
         """
-        POST a JSON body to one WDS method, retrying transient failures.
+        This method posts a JSON body to one WDS method, retrying transient failures.
 
         Every attempt waits on the throttle. 429 and 5xx answers and dropped
         connections are retried with backoff; a numeric ``Retry-After`` is
@@ -348,7 +367,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     # ------------------------------------------------------------------ #
     def _code_sets(self) -> dict[str, list[dict[str, Any]]]:
         """
-        Return the raw code sets, fetched once per client.
+        This method returns the raw code sets, fetched once per client.
 
         Returns:
             dict[str, list[dict[str, Any]]]: Rows by code set name.
@@ -359,7 +378,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def code_sets(self) -> dict[str, pd.DataFrame]:
         """
-        Return every WDS code set as a DataFrame.
+        This method returns every WDS code set as a DataFrame.
 
         The code sets name the codes used in answers: ``scalar`` (scalar
         factors), ``frequency``, ``symbol``, ``status``, ``uom`` (units of
@@ -374,7 +393,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def code_set(self, name: str) -> pd.DataFrame:
         """
-        Return one code set as a DataFrame.
+        This method returns one code set as a DataFrame.
 
         Args:
             name (str): The code set, such as ``"uom"`` or ``"status"``.
@@ -393,7 +412,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def _lookups(self) -> dict[str, dict[str, str | None]]:
         """
-        Return the code -> text lookups used to label data points.
+        This method returns the code -> text lookups used to label data points.
 
         Returns:
             dict[str, dict[str, str | None]]: ``scalar``, ``frequency``,
@@ -418,7 +437,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def tables(self, search: str | None = None) -> pd.DataFrame:
         """
-        List the tables, optionally those whose title holds every search word.
+        This method lists the tables, optionally those whose title holds every search word.
 
         The full list (about 8,000 tables, ``getAllCubesListLite``) is fetched
         once per client.
@@ -473,7 +492,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def metadata(self, table: object) -> dict[str, Any]:
         """
-        Return a table's raw metadata (``getCubeMetadata``).
+        This method returns a table's raw metadata (``getCubeMetadata``).
 
         Args:
             table (object): The table: ``18100004`` or ``"18-10-0004-01"``.
@@ -493,7 +512,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def dimensions(self, table: object) -> pd.DataFrame:
         """
-        Return a table's dimensions and their members, one row per member.
+        This method returns a table's dimensions and their members, one row per member.
 
         A member's position in a coordinate is its ``dimension_position``, and
         its id goes in that position: member 2 of dimension 1 and member 2 of
@@ -534,7 +553,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     # ------------------------------------------------------------------ #
     def _info_objects(self, ids: Sequence[int]) -> list[dict[str, Any]]:
         """
-        Return the series information of vectors, fetching unknown ones.
+        This method returns the series information of vectors, fetching unknown ones.
 
         Args:
             ids (Sequence[int]): Vector numbers.
@@ -554,7 +573,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def _info_frame(self, objects: Iterable[Mapping[str, Any]]) -> pd.DataFrame:
         """
-        Build the series-information frame.
+        This method builds the series-information frame.
 
         Args:
             objects (Iterable[Mapping[str, Any]]): Series objects.
@@ -586,7 +605,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def series_info(self, vectors: object) -> pd.DataFrame:
         """
-        Return information on series named by vector (``getSeriesInfoFromVector``).
+        This method returns information on series named by vector (``getSeriesInfoFromVector``).
 
         Args:
             vectors (object): One or several vectors: ``"v41690973"``,
@@ -604,7 +623,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         self, table: object, coordinates: object
     ) -> pd.DataFrame:
         """
-        Return information on series named by table and coordinate.
+        This method returns information on series named by table and coordinate.
 
         Uses ``getSeriesInfoFromCubePidCoord``. A short coordinate (``"2.2"``)
         is padded with zeros to ten positions.
@@ -643,7 +662,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         as_polars: bool,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Turn the objects of a data answer into the returned frame.
+        This method turns the objects of a data answer into the returned frame.
 
         Args:
             objects (list[dict[str, Any]]): Series objects with data points.
@@ -679,7 +698,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         scale: bool,
     ) -> pd.DataFrame:
         """
-        Label and type the raw data rows.
+        This method labels and types the raw data rows.
 
         Args:
             raw (pd.DataFrame): Rows from :func:`_points`.
@@ -770,7 +789,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch the latest ``periods`` data points of vectors.
+        This method fetches the latest ``periods`` data points of vectors.
 
         Uses ``getDataFromVectorsAndLatestNPeriods``, in batches of
         ``batch_size`` vectors.
@@ -851,7 +870,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch the latest ``periods`` data points of series named by coordinate.
+        This method fetches the latest ``periods`` data points of series named by coordinate.
 
         Uses ``getDataFromCubePidCoordAndLatestNPeriods``. A short coordinate
         (``"2.2"``) is padded with zeros to ten positions.
@@ -919,7 +938,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch the data points of vectors over a range of reference periods.
+        This method fetches the data points of vectors over a range of reference periods.
 
         Uses ``getDataFromVectorByReferencePeriodRange`` (GET), in batches of
         ``batch_size`` vectors. A period bound covers its whole period:
@@ -1001,7 +1020,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch the data points of vectors released within a time range.
+        This method fetches the data points of vectors released within a time range.
 
         Uses ``getBulkVectorDataByRange``, in batches of ``batch_size``
         vectors: every data point whose release time falls in the range,
@@ -1049,7 +1068,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     # ------------------------------------------------------------------ #
     def changed_series(self) -> pd.DataFrame:
         """
-        List the series updated in today's release (``getChangedSeriesList``).
+        This method lists the series updated in today's release (``getChangedSeriesList``).
 
         Before the 08:30 (Eastern) release, and all day on days without a
         release, the WDS refuses with HTTP 409 and
@@ -1087,7 +1106,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def changed_tables(self, date: object = None) -> pd.DataFrame:
         """
-        List the tables updated on a day (``getChangedCubeList``).
+        This method lists the tables updated on a day (``getChangedCubeList``).
 
         Args:
             date (object): The day (``2026-11-16`` or a date); ``None`` for
@@ -1129,7 +1148,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     # ------------------------------------------------------------------ #
     def table_csv_url(self, table: object, language: str = "en") -> str:
         """
-        Return the URL of a table's full CSV download (``getFullTableDownloadCSV``).
+        This method returns the URL of a table's full CSV download (``getFullTableDownloadCSV``).
 
         Args:
             table (object): The table: ``18100004`` or ``"18-10-0004-01"``.
@@ -1169,7 +1188,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         self, table: object, path: str | Path | None = None, language: str = "en"
     ) -> bytes | Path:
         """
-        Download a table's full CSV zip, to memory or to a file.
+        This method downloads a table's full CSV zip, to memory or to a file.
 
         Nothing is kept anywhere else: without ``path`` the zip's bytes are
         returned, with ``path`` they are written there. Read the table with
@@ -1213,7 +1232,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         **kwargs: Any,
     ) -> Path:
         """
-        Fetch with :meth:`get_data` and write the frame.
+        This method fetches with :meth:`get_data` and writes the frame.
 
         Args:
             path (str | Path): Destination.
@@ -1233,7 +1252,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def to_csv(self, path: str | Path, vectors: object, **kwargs: Any) -> Path:
         """
-        Fetch data (:meth:`get_data`) and write it to a CSV file.
+        This method fetches data (:meth:`get_data`) and writes it to a CSV file.
 
         Args:
             path (str | Path): Destination.
@@ -1248,7 +1267,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def to_excel(self, path: str | Path, vectors: object, **kwargs: Any) -> Path:
         """
-        Fetch data (:meth:`get_data`) and write it to an Excel file.
+        This method fetches data (:meth:`get_data`) and writes it to an Excel file.
 
         Args:
             path (str | Path): Destination.
@@ -1263,7 +1282,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def to_parquet(self, path: str | Path, vectors: object, **kwargs: Any) -> Path:
         """
-        Fetch data (:meth:`get_data`) and write it to a Parquet file.
+        This method fetches data (:meth:`get_data`) and writes it to a Parquet file.
 
         Args:
             path (str | Path): Destination.
@@ -1278,7 +1297,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
     def to_json(self, path: str | Path, vectors: object, **kwargs: Any) -> Path:
         """
-        Fetch data (:meth:`get_data`) and write it to a JSON file of records.
+        This method fetches data (:meth:`get_data`) and writes it to a JSON file of records.
 
         Args:
             path (str | Path): Destination.
@@ -1294,7 +1313,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     @staticmethod
     def _compared(frame: pd.DataFrame) -> list[str]:
         """
-        Return the columns compared for revisions.
+        This method returns the columns compared for revisions.
 
         Args:
             frame (pd.DataFrame): A fetched frame in either shape.
@@ -1315,7 +1334,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         **kwargs: Any,
     ) -> pd.DataFrame:
         """
-        Fetch only the rows missing from (or revised since) an earlier extract.
+        This method fetches only the rows missing from (or revised since) an earlier extract.
 
         Rows are keyed by ``vector`` and ``date``. With ``include_revisions``
         a row whose value, symbol, status or scalar factor changed is
@@ -1351,7 +1370,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         **kwargs: Any,
     ) -> pd.DataFrame:
         """
-        Create or update a CSV extract with new and revised rows.
+        This method creates or updates a CSV extract with new and revised rows.
 
         The first run writes everything fetched. Later runs fetch the range
         again, replace revised rows, add new ones and keep stored rows the

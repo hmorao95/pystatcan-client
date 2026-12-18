@@ -1,16 +1,16 @@
-"""Tests for :mod:`pystatcan.periods`."""
+"""This module tests :mod:`pystatcan.periods`."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import datetime as dt
+import datetime as dt  # For the expected dates
 
 from pystatcan import (
-    periods,
+    periods,  # For the period helpers under test
 )
 
 
 def test_dates() -> None:
-    """Period bounds cover their whole period; full dates are kept."""
+    """This function checks that period bounds cover their whole period; full dates are kept."""
     assert periods._start_date("2020") == dt.date(2020, 1, 1)
     assert periods._end_date("2020") == dt.date(2020, 12, 31)
     assert periods._end_date("2024-Q2") == dt.date(2024, 6, 30)

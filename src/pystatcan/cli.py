@@ -1,5 +1,5 @@
 """
-Command-line interface of ``statcan``.
+This module provides the command-line interface of ``statcan``.
 
 The :class:`_Cli` facade over :class:`~pystatcan.StatCan`, which python-fire
 turns into a command-line interface, and :func:`cli`, the console-script
@@ -11,23 +11,30 @@ Command line:
     statcan data "v41690973,v2062811" 2020-01 --out cpi_lfs.csv
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import sys  # Reads the CLI's command-line arguments.
-from typing import TYPE_CHECKING
+import sys  # For the CLI's command-line arguments
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import requests  # HTTP client for the WDS.
-from wrapkit.cli import as_text, resolve_out, run, set_parse_fns
-from wrapkit.io import write_frame
-from wrapkit.log import configure_logging
+import requests  # For network errors reported as one line
+from wrapkit.cli import (
+    as_text,  # For CSV text
+    resolve_out,  # For output paths
+    run,  # For running Fire
+    set_parse_fns,  # For Fire's parsers
+)
+from wrapkit.io import write_frame  # For writing frames to files
+from wrapkit.log import configure_logging  # For attaching the CLI log handlers
 
-from pystatcan.client import StatCan, _log
-from pystatcan.exceptions import StatCanError
-from pystatcan.selection import _product_id
+from pystatcan.client import StatCan, _log  # For the client and package logger
+from pystatcan.exceptions import StatCanError  # For package errors reported as one line
+from pystatcan.selection import (
+    _product_id,  # For reading a table argument as a product id
+)
 
 if TYPE_CHECKING:
     # polars is an optional extra, imported lazily at runtime (as_polars).
-    import pandas as pd
+    import pandas as pd  # For the DataFrame type hint
 
 # Marks the handlers the CLI installs, so a second call replaces them.
 _CLI_HANDLER_FLAG = "_pystatcan_cli_handler"
@@ -38,7 +45,7 @@ _CLI_HANDLER_FLAG = "_pystatcan_cli_handler"
 # --------------------------------------------------------------------------- #
 def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> None:
     """
-    Attach the CLI's console (and optional file) handlers to the package logger.
+    This function attaches the CLI's console (and optional file) handlers to the package logger.
 
     Args:
         level (str): Console threshold: ``DEBUG``, ``INFO``, ``WARNING`` or
@@ -50,7 +57,7 @@ def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> N
 
 def _show(frame: pd.DataFrame, out: str | None) -> str:
     """
-    Render a frame, or write it to ``out`` (format by extension).
+    This function renders a frame, or writes it to ``out`` (format by extension).
 
     Args:
         frame (pd.DataFrame): The result.
@@ -67,7 +74,7 @@ def _show(frame: pd.DataFrame, out: str | None) -> str:
 
 class _Cli:
     """
-    Command-line facade over :class:`StatCan`.
+    This class is a command-line facade over :class:`StatCan`.
 
     `python-fire <https://github.com/google/python-fire>`_ turns each method
     into a subcommand. Methods return text, because Fire would otherwise print
@@ -77,7 +84,7 @@ class _Cli:
 
     def __init__(self, log_level: str = "WARNING", log_file: str | None = None) -> None:
         """
-        Set up CLI logging and a client.
+        This method sets up CLI logging and a client.
 
         Args:
             log_level (str): Console log threshold (``DEBUG``, ``INFO``,
@@ -90,7 +97,7 @@ class _Cli:
 
     def tables(self, search: str | None = None, out: str | None = None) -> str:
         """
-        List tables, optionally those whose title holds every search word.
+        This method lists tables, optionally those whose title holds every search word.
 
         Args:
             search (str | None): Words of the title, or a table number.
@@ -108,7 +115,7 @@ class _Cli:
 
     def dimensions(self, table: str, out: str | None = None) -> str:
         """
-        List a table's dimensions and members.
+        This method lists a table's dimensions and members.
 
         Args:
             table (str): The table: ``18100004`` or ``18-10-0004-01``.
@@ -121,7 +128,7 @@ class _Cli:
 
     def series_info(self, vectors: str, out: str | None = None) -> str:
         """
-        Show information on series named by vector.
+        This method shows information on series named by vector.
 
         Args:
             vectors (str): Vectors separated by commas, such as
@@ -143,7 +150,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Fetch the latest data points of vectors.
+        This method fetches the latest data points of vectors.
 
         Args:
             vectors (str): Vectors separated by commas.
@@ -170,7 +177,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Fetch the latest data points of series named by table and coordinate.
+        This method fetches the latest data points of series named by table and coordinate.
 
         Args:
             table (str): The table.
@@ -200,7 +207,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Fetch the data points of vectors over a range of reference periods.
+        This method fetches the data points of vectors over a range of reference periods.
 
         Args:
             vectors (str): Vectors separated by commas.
@@ -227,7 +234,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Fetch the data points of vectors released within a time range.
+        This method fetches the data points of vectors released within a time range.
 
         Args:
             vectors (str): Vectors separated by commas.
@@ -246,7 +253,7 @@ class _Cli:
 
     def changed_series(self, out: str | None = None) -> str:
         """
-        List the series updated in today's release.
+        This method lists the series updated in today's release.
 
         Args:
             out (str | None): Write to this file instead of printing.
@@ -258,7 +265,7 @@ class _Cli:
 
     def changed_tables(self, date: str | None = None, out: str | None = None) -> str:
         """
-        List the tables updated on a day.
+        This method lists the tables updated on a day.
 
         Args:
             date (str | None): The day; omit for today.
@@ -271,7 +278,7 @@ class _Cli:
 
     def code_set(self, name: str, out: str | None = None) -> str:
         """
-        Show one code set (``uom``, ``status``, ``symbol``, ``scalar``, ...).
+        This method shows one code set (``uom``, ``status``, ``symbol``, ``scalar``, ...).
 
         Args:
             name (str): The code set.
@@ -286,7 +293,7 @@ class _Cli:
         self, table: str, path: str | None = None, language: str = "en"
     ) -> str:
         """
-        Download a table's full CSV zip.
+        This method downloads a table's full CSV zip.
 
         Args:
             table (str): The table.
@@ -312,7 +319,7 @@ class _Cli:
         tidy: bool = False,
     ) -> str:
         """
-        Create or update a CSV extract with new and revised rows.
+        This method creates or updates a CSV extract with new and revised rows.
 
         Args:
             path (str): The CSV; a bare name is written into ``outputs/``.
@@ -350,13 +357,13 @@ _BOOL_FLAGS = ("scale", "tidy")
 
 
 def _keep_text() -> None:
-    """Make Fire pass the parameters in :data:`_TEXT_PARAMS` as raw text."""
+    """This function makes Fire pass the parameters in :data:`_TEXT_PARAMS` as raw text."""
     set_parse_fns(_Cli, dict.fromkeys(_TEXT_PARAMS, str))
 
 
 def cli() -> None:
     """
-    Run the ``statcan`` command-line interface.
+    This function runs the ``statcan`` command-line interface.
 
     An expected error (bad argument, WDS error, release window, HTTP failure)
     prints ``Error: ...`` and exits with code 1.
