@@ -1,13 +1,16 @@
-"""Reference-period labels turned into dates, the release-time bounds and the current day in Ottawa. No HTTP."""
+"""This module turns reference-period labels into dates and gives the release-time bounds and the current day in Ottawa. No HTTP."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import datetime as dt  # Default "today" for the changed-table list.
-import re  # Parses vector, table and coordinate spellings.
-from zoneinfo import ZoneInfo  # Eastern time for "today".
+import datetime as dt  # For dates and "today" in Ottawa
+import re  # For the release-bound pattern
+from zoneinfo import ZoneInfo  # For Eastern time for "today"
 
-import pandas as pd  # The tabular type returned throughout.
-from wrapkit.frames import period_end, period_start
+import pandas as pd  # For timestamps and release bounds
+from wrapkit.frames import (
+    period_end,  # For a period label's last day
+    period_start,  # For a period label's first day
+)
 
 # A full date: an end bound given as a day is inclusive and kept as is.
 _FULL_DATE = re.compile(r"^\s*\d{4}-\d{2}-\d{2}")
@@ -15,7 +18,7 @@ _FULL_DATE = re.compile(r"^\s*\d{4}-\d{2}-\d{2}")
 
 def _start_date(label: object) -> dt.date:
     """
-    Return the first day of a period label.
+    This function returns the first day of a period label.
 
     Args:
         label (object): ``2024``, ``2024-Q2``, ``2024-06``, ``2024-06-15`` or a
@@ -29,7 +32,7 @@ def _start_date(label: object) -> dt.date:
 
 def _end_date(label: object) -> dt.date:
     """
-    Return the last day of a period label (a full date is kept as is).
+    This function returns the last day of a period label (a full date is kept as is).
 
     Args:
         label (object): ``2024`` (to 2024-12-31), ``2024-Q2``, ``2024-06``,
@@ -47,7 +50,7 @@ def _end_date(label: object) -> dt.date:
 
 def _release_bound(label: object, *, end: bool) -> str:
     """
-    Spell a release-time bound as the WDS wants it, ``YYYY-MM-DDTHH:MM``.
+    This function spells a release-time bound as the WDS wants it, ``YYYY-MM-DDTHH:MM``.
 
     A day without a time covers the whole day: ``00:00`` as a start, ``23:59``
     as an end. Longer periods (``2024-06``) cover their first or last day.
@@ -68,7 +71,7 @@ def _release_bound(label: object, *, end: bool) -> str:
 
 def _today() -> dt.date:
     """
-    Return today's date in Ottawa, where the WDS dates its releases.
+    This function returns today's date in Ottawa, where the WDS dates its releases.
 
     Returns:
         dt.date: Today, Eastern time.

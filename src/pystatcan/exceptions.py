@@ -1,21 +1,21 @@
 """
-Exceptions raised by :mod:`pystatcan`.
+This module defines the exceptions raised by :mod:`pystatcan`.
 
 :class:`StatCanError` is any error answer from the WDS;
 :class:`ReleaseWindowError` and :class:`TableUnavailableError` are the two
 kinds of it that callers may want to catch apart.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
 
 class StatCanError(RuntimeError):
-    """An error answer from the Statistics Canada Web Data Service."""
+    """This class is an error answer from the Statistics Canada Web Data Service."""
 
 
 class ReleaseWindowError(StatCanError):
     """
-    HTTP 409: the method is locked while the daily release is prepared.
+    This class is the HTTP 409 error: the method is locked while the daily release is prepared.
 
     Statistics Canada updates its data every business day at 08:30 Eastern
     time. From 00:00 to 08:30 ET some methods answer 409, and the methods about
@@ -27,7 +27,7 @@ class ReleaseWindowError(StatCanError):
 
 class TableUnavailableError(StatCanError):
     """
-    A table is being published (WDS status 6) or is not available (status 7).
+    This class signals that a table is being published (WDS status 6) or is not available (status 7).
 
     Attributes:
         code (int): The WDS response status code, 6 or 7.
@@ -35,7 +35,7 @@ class TableUnavailableError(StatCanError):
 
     def __init__(self, message: str, code: int) -> None:
         """
-        Keep the message and the status code.
+        This method keeps the message and the status code.
 
         Args:
             message (str): The error message.

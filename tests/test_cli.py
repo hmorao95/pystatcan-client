@@ -1,19 +1,27 @@
-"""Tests for :mod:`pystatcan.cli`; the network is faked."""
+"""This module tests :mod:`pystatcan.cli`; the network is faked."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from pathlib import Path
-from typing import Any, cast
-
-import fire
-import pytest
-import requests
-
-from fakes import FakeSession, base_routes, ok_answer, zip_routes
-from pystatcan import (
-    StatCan,
+from pathlib import Path  # For output file paths
+from typing import (
+    Any,  # For untyped Fire results
+    cast,  # For passing a fake as a session
 )
-from pystatcan import cli as cli_module
+
+import fire  # For running CLI commands through Fire
+import pytest  # For fixtures, raises, capsys and monkeypatch
+import requests  # For the session type the fake stands in for
+
+from fakes import (
+    FakeSession,  # For the fake session
+    base_routes,  # For the shared routes
+    ok_answer,  # For 200 answers
+    zip_routes,  # For the download routes
+)
+from pystatcan import (
+    StatCan,  # For the client the CLI builds
+)
+from pystatcan import cli as cli_module  # For the CLI module under test
 
 
 # --------------------------------------------------------------------------- #
@@ -21,7 +29,7 @@ from pystatcan import cli as cli_module
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeSession:
-    """Make the CLI use a fake session, writing bare names under tmp_path."""
+    """This function makes the CLI use a fake session, writing bare names under tmp_path."""
     routes = {
         "getAllCubesListLite": ok_answer("cubes_list_lite.json"),
         "getCubeMetadata": ok_answer("cube_metadata_18100004.json"),
@@ -45,12 +53,12 @@ def cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeSession:
 
 
 def _run(*args: str) -> Any:
-    """Drive the CLI through Fire."""
+    """This function drives the CLI through Fire."""
     return fire.Fire(cli_module._Cli, command=list(args))
 
 
 def test_cli_commands(cli: FakeSession, tmp_path: Path) -> None:
-    """Every command returns text or writes a file."""
+    """This function checks that every command returns text or writes a file."""
     assert "18-10-0004-01" in _run("tables", "--search", "consumer price")
     assert "Geography" in _run("dimensions", "18-10-0004-01")
     assert "Persons" in _run("series-info", "v2062811,v41690973")
@@ -70,7 +78,7 @@ def test_cli_commands(cli: FakeSession, tmp_path: Path) -> None:
 
 
 def test_cli_changed_series(cli: FakeSession) -> None:
-    """The changed-series command prints an empty list on 404."""
+    """This function checks that the changed-series command prints an empty list on 404."""
     assert "vector" in _run("changed-series")
 
 
@@ -79,7 +87,7 @@ def test_main_exit_code(
     cli: FakeSession,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """An expected error prints a message and exits 1."""
+    """This function checks that an expected error prints a message and exits 1."""
     monkeypatch.setattr("sys.argv", ["statcan", "latest", "notavector"])
     with pytest.raises(SystemExit) as info:
         cli_module.cli()
@@ -92,7 +100,7 @@ def test_main_success(
     cli: FakeSession,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A bare --tidy flag before a positional argument still works."""
+    """This function checks that a bare --tidy flag before a positional argument still works."""
     monkeypatch.setattr("sys.argv", ["statcan", "latest", "--tidy", "v2062811"])
     cli_module.cli()
     assert "Persons in thousands" in capsys.readouterr().out

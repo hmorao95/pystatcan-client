@@ -1,23 +1,23 @@
 """
-Fakes of the WDS and of requests, shared by the tests.
+This module provides fakes of the WDS and of requests, shared by the tests.
 
 A fake session serves the trimmed real WDS answers in ``tests/fixtures`` by
 WDS method.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io
-import json
-import zipfile
-from pathlib import Path
-from typing import Any, cast
+import io  # For building zip files in memory
+import json  # For reading fixtures and decoding request bodies
+import zipfile  # For the zip file a download returns
+from pathlib import Path  # For the fixtures folder path
+from typing import Any, cast  # For untyped JSON values and typing the fake session
 
-import requests
+import requests  # For the session type the fake stands in for
 
 from pystatcan import (
-    StatCan,
-    client,
+    StatCan,  # For the client built on a fake session
+    client,  # For the WDS base URL
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -27,12 +27,12 @@ LFS = 2062811
 
 
 def load_fixture(name: str) -> Any:
-    """Read a fixture as JSON."""
+    """This function reads a fixture as JSON."""
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
 class FakeResponse:
-    """A minimal stand-in for :class:`requests.Response`."""
+    """This class is a minimal stand-in for :class:`requests.Response`."""
 
     def __init__(
         self,
@@ -42,7 +42,7 @@ class FakeResponse:
         content: bytes | None = None,
         headers: dict[str, str] | None = None,
     ) -> None:
-        """Keep the status and body (JSON or raw bytes)."""
+        """This method keeps the status and body (JSON or raw bytes)."""
         self.status_code = status
         self._body = body
         if content is None:
@@ -52,11 +52,11 @@ class FakeResponse:
         self.headers = headers or {}
 
     def json(self) -> Any:
-        """Decode the body."""
+        """This method decodes the body."""
         return json.loads(self.content)
 
     def iter_content(self, chunk_size: int = 1) -> list[bytes]:
-        """Yield the body in chunks."""
+        """This method yields the body in chunks."""
         return [
             self.content[i : i + chunk_size]
             for i in range(0, len(self.content), chunk_size)
@@ -64,16 +64,16 @@ class FakeResponse:
 
 
 class FakeSession:
-    """Answers by WDS method name and records every call."""
+    """This class answers by WDS method name and records every call."""
 
     def __init__(self, routes: dict[str, Any]) -> None:
-        """Keep the method -> answer routes."""
+        """This method keeps the method -> answer routes."""
         self.routes = routes
         self.calls: list[tuple[str, str, Any]] = []
         self.headers: dict[str, str] = {}
 
     def _answer(self, url: str, payload: Any) -> FakeResponse:
-        """Pick the answer for a URL."""
+        """This method picks the answer for a URL."""
         name = url.removeprefix(client.BASE_URL)
         key = next(
             (
@@ -93,30 +93,30 @@ class FakeSession:
         return cast("FakeResponse", route)
 
     def get(self, url: str, params: Any = None, **_kwargs: Any) -> FakeResponse:
-        """Answer a GET."""
+        """This method answers a GET."""
         self.calls.append(("GET", url, params))
         return self._answer(url, params)
 
     def post(self, url: str, json: Any = None, **_kwargs: Any) -> FakeResponse:
-        """Answer a POST."""
+        """This method answers a POST."""
         self.calls.append(("POST", url, json))
         return self._answer(url, json)
 
     def request(
         self, method: str, url: str, json: Any = None, **kwargs: Any
     ) -> FakeResponse:
-        """Answer a request other than a GET (wrapkit sends a POST this way)."""
+        """This method answers a request other than a GET (wrapkit sends a POST this way)."""
         assert method == "POST"
         return self.post(url, json=json, **kwargs)
 
 
 def ok_answer(name: str) -> FakeResponse:
-    """A 200 answer holding a fixture."""
+    """This function returns a 200 answer holding a fixture."""
     return FakeResponse(200, load_fixture(name))
 
 
 def base_routes() -> dict[str, Any]:
-    """Routes every data call needs: code sets and series information."""
+    """This function returns the routes every data call needs: code sets and series information."""
     return {
         "getCodeSets": ok_answer("code_sets.json"),
         "getSeriesInfoFromVector": ok_answer("series_info_vectors.json"),
@@ -124,7 +124,7 @@ def base_routes() -> dict[str, Any]:
 
 
 def make_client(routes: dict[str, Any], **kwargs: Any) -> tuple[StatCan, FakeSession]:
-    """A client on a fake session."""
+    """This function returns a client on a fake session."""
     session = FakeSession({**base_routes(), **routes})
     options: dict[str, Any] = {"max_retries": 0}
     options.update(kwargs)
@@ -133,7 +133,7 @@ def make_client(routes: dict[str, Any], **kwargs: Any) -> tuple[StatCan, FakeSes
 
 
 def called_methods(session: FakeSession) -> list[str]:
-    """The WDS methods called, in order."""
+    """This function returns the WDS methods called, in order."""
     return [
         url.removeprefix(client.BASE_URL).split("/")[0] for _, url, _ in session.calls
     ]
@@ -143,7 +143,7 @@ def called_methods(session: FakeSession) -> list[str]:
 # Full tables
 # --------------------------------------------------------------------------- #
 def zip_bytes() -> bytes:
-    """A small zip shaped like a full-table download."""
+    """This function returns a small zip shaped like a full-table download."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as zf:
         zf.writestr("18100004.csv", "REF_DATE,VALUE\n2026-10,170.4\n")
@@ -152,7 +152,7 @@ def zip_bytes() -> bytes:
 
 
 def zip_routes() -> dict[str, Any]:
-    """The URL answer and the zip itself."""
+    """This function returns the URL answer and the zip itself."""
     return {
         "getFullTableDownloadCSV": ok_answer("full_table_csv.json"),
         "https://www150.statcan.gc.ca/n1/tbl/csv/18100004-eng.zip": FakeResponse(
@@ -165,7 +165,7 @@ def zip_routes() -> dict[str, Any]:
 # Export and incremental updates
 # --------------------------------------------------------------------------- #
 def range_client() -> tuple[StatCan, FakeSession]:
-    """A client whose range answer is the CPI fixture."""
+    """This function returns a client whose range answer is the CPI fixture."""
     return make_client(
         {"getDataFromVectorByReferencePeriodRange": ok_answer("ref_period_range.json")}
     )

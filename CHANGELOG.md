@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   end of life in October 2026); 3.10 and 3.11 users keep the last release that
   supports them (0.1.0). CI runs on 3.12.
 - Lock refreshed; soupsieve 4.x (security fixes).
+- Every import carries a comment on what the module uses it for, and every
+  docstring summary starts with "This module", "This class", "This method" or
+  "This function".
 
 ### Security
 

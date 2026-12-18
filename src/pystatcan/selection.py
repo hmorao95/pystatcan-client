@@ -1,13 +1,13 @@
-"""Checks and normalisation of the arguments: vectors, product ids and table numbers, coordinates and period counts. No HTTP."""
+"""This module checks and normalises the arguments: vectors, product ids and table numbers, coordinates and period counts. No HTTP."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re  # Parses vector, table and coordinate spellings.
-from collections.abc import Iterable  # Argument shapes.
-from typing import TYPE_CHECKING, Any
+import re  # For reading vector, table and coordinate spellings
+from collections.abc import Iterable  # For accepting iterable arguments
+from typing import TYPE_CHECKING, Any  # For type-only imports and untyped batches
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Sequence  # For the batch type hint
 
     # polars is an optional extra, imported lazily at runtime (as_polars).
 
@@ -24,7 +24,7 @@ _SEPARATORS = re.compile(r"[,;\s]+")
 
 def _split(values: object) -> list[object]:
     """
-    Turn one value, a separated string or an iterable into a flat list.
+    This function turns one value, a separated string or an iterable into a flat list.
 
     Args:
         values (object): ``"v1, v2"``, ``"v1;v2"``, ``123``, or an iterable
@@ -45,7 +45,7 @@ def _split(values: object) -> list[object]:
 
 def _vector_id(value: object) -> int:
     """
-    Read a vector as its number.
+    This function reads a vector as its number.
 
     Args:
         value (object): ``"v41690973"``, ``"V41690973"``, ``"41690973"`` or
@@ -67,7 +67,7 @@ def _vector_id(value: object) -> int:
 
 def _vector_ids(vectors: object) -> list[int]:
     """
-    Read one or several vectors, dropping repeats but keeping the order.
+    This function reads one or several vectors, dropping repeats but keeping the order.
 
     Args:
         vectors (object): A vector, a separated string or an iterable.
@@ -87,7 +87,7 @@ def _vector_ids(vectors: object) -> list[int]:
 
 def _product_id(table: object) -> int:
     """
-    Read a table as its eight-digit product id.
+    This function reads a table as its eight-digit product id.
 
     The table number as printed on the website, ``18-10-0004-01``, ends with a
     two-digit view number that the WDS does not use; it is dropped.
@@ -116,7 +116,7 @@ def _product_id(table: object) -> int:
 
 def table_number(product_id: object) -> str:
     """
-    Spell a product id as the table number printed on the website.
+    This function spells a product id as the table number printed on the website.
 
     Args:
         product_id (object): A table, in any spelling :func:`_product_id`
@@ -131,7 +131,7 @@ def table_number(product_id: object) -> str:
 
 def _coordinate(value: object) -> str:
     """
-    Spell a coordinate with all ten positions.
+    This function spells a coordinate with all ten positions.
 
     Args:
         value (object): Member ids joined by dots, such as ``"2.2"``; missing
@@ -153,7 +153,7 @@ def _coordinate(value: object) -> str:
 
 def _coordinates(values: object) -> list[str]:
     """
-    Read one or several coordinates, dropping repeats but keeping the order.
+    This function reads one or several coordinates, dropping repeats but keeping the order.
 
     Args:
         values (object): A coordinate, a string of several separated by
@@ -177,7 +177,7 @@ def _coordinates(values: object) -> list[str]:
 
 def _periods(value: int) -> int:
     """
-    Check a number of latest periods.
+    This function checks a number of latest periods.
 
     Args:
         value (int): The number of periods.
@@ -196,7 +196,7 @@ def _periods(value: int) -> int:
 
 def _chunks(items: Sequence[Any], size: int) -> list[Sequence[Any]]:
     """
-    Split a list into consecutive batches.
+    This function splits a list into consecutive batches.
 
     Args:
         items (Sequence[Any]): The list.

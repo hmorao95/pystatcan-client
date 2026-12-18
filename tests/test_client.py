@@ -1,49 +1,51 @@
 """
-Tests for :mod:`pystatcan.client`, on trimmed real WDS answers.
+This module tests :mod:`pystatcan.client`, on trimmed real WDS answers.
 
 No test calls the network: a fake session serves the fixtures by WDS method.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import copy
-import io
-import logging
-import zipfile
-from pathlib import Path
-from typing import Any
+import copy  # For changing copies of fixtures
+import io  # For reading the downloaded zip
+import logging  # For the DEBUG level caplog captures
+import zipfile  # For checking the downloaded zip
+from pathlib import Path  # For the download and export paths
+from typing import Any  # For untyped request bodies
 
-import pandas as pd
-import pytest
-import requests
-from wrapkit.http import RateLimitError
-from wrapkit.testing import FakeResponse as WrapkitResponse
-from wrapkit.testing import FakeSession as WrapkitSession
+import pandas as pd  # For timestamps, missing values and reading CSVs
+import pytest  # For parametrize, raises, approx and caplog
+import requests  # For the connection error a dropped request raises
+from wrapkit.http import RateLimitError  # For the rate-limit error
+from wrapkit.testing import (
+    FakeResponse as WrapkitResponse,  # For wrapkit's canned response
+)
+from wrapkit.testing import FakeSession as WrapkitSession  # For wrapkit's fake session
 
 from fakes import (
-    CPI,
-    LFS,
-    FakeResponse,
-    called_methods,
-    load_fixture,
-    make_client,
-    ok_answer,
-    range_client,
-    zip_routes,
+    CPI,  # For the CPI vector
+    LFS,  # For the LFS vector
+    FakeResponse,  # For canned responses
+    called_methods,  # For the WDS methods called
+    load_fixture,  # For loading fixtures
+    make_client,  # For a client on a fake session
+    ok_answer,  # For 200 answers
+    range_client,  # For a client answering a range
+    zip_routes,  # For the download routes
 )
 from pystatcan import (
-    ReleaseWindowError,
-    StatCan,
-    StatCanError,
-    TableUnavailableError,
-    answers,
-    frames,
+    ReleaseWindowError,  # For the release-window error
+    StatCan,  # For the client under test
+    StatCanError,  # For the base error
+    TableUnavailableError,  # For the unavailable-table error
+    answers,  # For the answer helpers
+    frames,  # For the data-point columns
 )
-from pystatcan.client import BASE_URL
+from pystatcan.client import BASE_URL  # For the WDS base URL
 
 
 def test_repr_and_default_session() -> None:
-    """A default client builds its own session with the User-Agent."""
+    """This function checks that a default client builds its own session with the User-Agent."""
     client = StatCan()
     assert "StatCan(" in repr(client)
     assert "pystatcan-client" in str(client.session.headers["User-Agent"])
@@ -53,7 +55,7 @@ def test_repr_and_default_session() -> None:
 
 
 def test_callers_session_keeps_its_user_agent() -> None:
-    """A caller's session with its own User-Agent keeps it (force_user_agent off)."""
+    """This function checks that a caller's session with its own User-Agent keeps it (force_user_agent off)."""
     session = WrapkitSession(WrapkitResponse(json={"status": "SUCCESS", "object": {}}))
     session.headers["User-Agent"] = "my-app/1.0"
     StatCan(session=session).code_sets()
@@ -63,7 +65,7 @@ def test_callers_session_keeps_its_user_agent() -> None:
 
 
 def test_session_without_user_agent_gets_the_clients() -> None:
-    """A session with requests' own User-Agent sends the client's."""
+    """This function checks that a session with requests' own User-Agent sends the client's."""
     session = WrapkitSession(WrapkitResponse(json={"status": "SUCCESS", "object": {}}))
     sc = StatCan(session=session)
     sc.code_sets()
@@ -72,7 +74,7 @@ def test_session_without_user_agent_gets_the_clients() -> None:
 
 
 def test_only_the_answers_are_logged(caplog: pytest.LogCaptureFixture) -> None:
-    """No request line: wrapkit's DEBUG answer line names each GET and POST."""
+    """This function checks that no request line is logged: wrapkit's DEBUG answer line names each GET and POST."""
     client, _ = make_client(
         {"getCubeMetadata": ok_answer("cube_metadata_18100004.json")}
     )
@@ -87,7 +89,7 @@ def test_only_the_answers_are_logged(caplog: pytest.LogCaptureFixture) -> None:
 
 
 def test_own_session_is_closed() -> None:
-    """A session the client created is closed with it; a caller's is left open."""
+    """This function checks that a session the client created is closed with it; a caller's is left open."""
     closed: list[bool] = []
     sc = StatCan()
     sc.session.close = lambda: closed.append(True)  # type: ignore[method-assign]
@@ -101,7 +103,7 @@ def test_own_session_is_closed() -> None:
 
 
 def test_rate_limit_enforced() -> None:
-    """A faster rate than 25 a second is refused; slower is fine."""
+    """This function checks that a faster rate than 25 a second is refused; slower is fine."""
     with pytest.raises(RateLimitError):
         StatCan(requests_per_second=50)
     assert StatCan(requests_per_second=5)._throttle.interval == pytest.approx(0.2)
@@ -110,7 +112,7 @@ def test_rate_limit_enforced() -> None:
 
 @pytest.mark.parametrize("size", [0, 101])
 def test_batch_size_bounds(size: int) -> None:
-    """batch_size must be within 1..VECTORS_PER_REQUEST."""
+    """This function checks that batch_size must be within 1..VECTORS_PER_REQUEST."""
     with pytest.raises(ValueError, match="batch_size"):
         StatCan(batch_size=size)
 
@@ -119,7 +121,7 @@ def test_batch_size_bounds(size: int) -> None:
 # Code sets and tables
 # --------------------------------------------------------------------------- #
 def test_code_sets_memoized() -> None:
-    """Code sets are fetched once per client."""
+    """This function checks that code sets are fetched once per client."""
     client, session = make_client({})
     sets = client.code_sets()
     assert {"scalar", "status", "symbol", "uom"} <= set(sets)
@@ -130,7 +132,7 @@ def test_code_sets_memoized() -> None:
 
 
 def test_tables_and_search() -> None:
-    """The table list is labelled and searchable by words or number."""
+    """This function checks that the table list is labelled and searchable by words or number."""
     client, session = make_client(
         {"getAllCubesListLite": ok_answer("cubes_list_lite.json")}
     )
@@ -150,13 +152,13 @@ def test_tables_and_search() -> None:
 
 
 def test_tables_empty() -> None:
-    """An empty list gives an empty frame."""
+    """This function checks that an empty list gives an empty frame."""
     client, _ = make_client({"getAllCubesListLite": FakeResponse(200, [])})
     assert client.tables().empty
 
 
 def test_metadata_and_dimensions() -> None:
-    """Metadata is memoized and dimensions flatten to one row per member."""
+    """This function checks that metadata is memoized and dimensions flatten to one row per member."""
     client, session = make_client(
         {"getCubeMetadata": ok_answer("cube_metadata_18100004.json")}
     )
@@ -179,7 +181,7 @@ def test_metadata_and_dimensions() -> None:
 
 
 def test_metadata_failure_named() -> None:
-    """A failed item in a list answer raises, naming it."""
+    """This function checks that a failed item in a list answer raises, naming it."""
     client, _ = make_client({"getCubeMetadata": ok_answer("cube_not_available.json")})
     with pytest.raises(StatCanError, match="CUBE_NOT_AVAILABLE"):
         client.metadata(99999999)
@@ -189,7 +191,7 @@ def test_metadata_failure_named() -> None:
 # Series information
 # --------------------------------------------------------------------------- #
 def test_series_info() -> None:
-    """Series information is labelled from the code sets and memoized."""
+    """This function checks that series information is labelled from the code sets and memoized."""
     client, session = make_client({})
     info = client.series_info("v2062811, v41690973")
     lfs = info[info["vector"] == "v2062811"].iloc[0]
@@ -202,7 +204,7 @@ def test_series_info() -> None:
 
 
 def test_series_info_by_coordinate() -> None:
-    """Coordinates are padded and sent with the table."""
+    """This function checks that coordinates are padded and sent with the table."""
     client, session = make_client(
         {"getSeriesInfoFromCubePidCoord": ok_answer("series_info_coord.json")}
     )
@@ -219,7 +221,7 @@ def test_series_info_by_coordinate() -> None:
 # Data points
 # --------------------------------------------------------------------------- #
 def test_latest() -> None:
-    """Latest periods come back one row per vector and period, labelled."""
+    """This function checks that latest periods come back one row per vector and period, labelled."""
     client, session = make_client(
         {"getDataFromVectorsAndLatestNPeriods": ok_answer("latest_n_lfs.json")}
     )
@@ -242,7 +244,7 @@ def test_latest() -> None:
 
 
 def test_latest_scale_and_tidy() -> None:
-    """Scaling multiplies out the factor; tidy names the factor in the unit."""
+    """This function checks that scaling multiplies out the factor; tidy names the factor in the unit."""
     client, _ = make_client(
         {"getDataFromVectorsAndLatestNPeriods": ok_answer("latest_n_lfs.json")}
     )
@@ -275,7 +277,7 @@ def test_latest_scale_and_tidy() -> None:
 
 
 def test_latest_without_labels() -> None:
-    """labels=False skips the series information request."""
+    """This function checks that labels=False skips the series information request."""
     client, session = make_client(
         {"getDataFromVectorsAndLatestNPeriods": ok_answer("latest_n_cpi.json")}
     )
@@ -286,7 +288,7 @@ def test_latest_without_labels() -> None:
 
 
 def test_latest_batches() -> None:
-    """Long vector lists are split by batch_size."""
+    """This function checks that long vector lists are split by batch_size."""
     client, session = make_client(
         {"getDataFromVectorsAndLatestNPeriods": ok_answer("latest_n_cpi.json")},
         batch_size=1,
@@ -296,7 +298,7 @@ def test_latest_batches() -> None:
 
 
 def test_status_symbol_and_suppression() -> None:
-    """Status, symbol and security codes map to their published signs."""
+    """This function checks that status, symbol and security codes map to their published signs."""
     payload = copy.deepcopy(load_fixture("latest_n_lfs.json"))
     points = payload[0]["object"]["vectorDataPoint"]
     points[0].update(statusCode=7, symbolCode=1)
@@ -312,7 +314,7 @@ def test_status_symbol_and_suppression() -> None:
 
 
 def test_latest_by_coordinate() -> None:
-    """Coordinate data uses the table and padded coordinates."""
+    """This function checks that coordinate data uses the table and padded coordinates."""
     client, session = make_client(
         {"getDataFromCubePidCoordAndLatestNPeriods": ok_answer("coord_latest_n.json")}
     )
@@ -326,7 +328,7 @@ def test_latest_by_coordinate() -> None:
 
 
 def test_get_data() -> None:
-    """A reference-period range is a GET with whole-period bounds."""
+    """This function checks that a reference-period range is a GET with whole-period bounds."""
     client, session = make_client(
         {"getDataFromVectorByReferencePeriodRange": ok_answer("ref_period_range.json")}
     )
@@ -344,7 +346,7 @@ def test_get_data() -> None:
 
 
 def test_get_data_polars() -> None:
-    """as_polars returns a polars DataFrame."""
+    """This function checks that as_polars returns a polars DataFrame."""
     client, _ = make_client(
         {"getDataFromVectorByReferencePeriodRange": ok_answer("ref_period_range.json")}
     )
@@ -354,7 +356,7 @@ def test_get_data_polars() -> None:
 
 
 def test_released() -> None:
-    """A release range is a POST with time bounds."""
+    """This function checks that a release range is a POST with time bounds."""
     client, session = make_client(
         {"getBulkVectorDataByRange": ok_answer("bulk_by_release.json")}
     )
@@ -372,7 +374,7 @@ def test_released() -> None:
 
 
 def test_empty_data() -> None:
-    """No data points give an empty frame with the columns."""
+    """This function checks that no data points give an empty frame with the columns."""
     client, _ = make_client(
         {"getDataFromVectorsAndLatestNPeriods": FakeResponse(200, [])}
     )
@@ -386,7 +388,7 @@ def test_empty_data() -> None:
 # Errors
 # --------------------------------------------------------------------------- #
 def test_release_window_409() -> None:
-    """HTTP 409 raises ReleaseWindowError at once, explaining the window."""
+    """This function checks that HTTP 409 raises ReleaseWindowError at once, explaining the window."""
     client, session = make_client(
         {
             "getChangedSeriesList": FakeResponse(
@@ -404,7 +406,7 @@ def test_release_window_409() -> None:
 
 
 def test_release_window_409_post() -> None:
-    """A POST answered 409 is not retried either."""
+    """This function checks that a POST answered 409 is not retried either."""
     client, session = make_client(
         {"getCubeMetadata": FakeResponse(409, {"message": "locked"})}, max_retries=3
     )
@@ -417,7 +419,7 @@ def test_release_window_409_post() -> None:
     ("code", "text"), [(6, "being published"), (7, "not available")]
 )
 def test_table_unavailable(code: int, text: str) -> None:
-    """WDS status 6 and 7 raise TableUnavailableError."""
+    """This function checks that WDS status 6 and 7 raise TableUnavailableError."""
     payload = [
         {
             "status": "FAILED",
@@ -431,7 +433,7 @@ def test_table_unavailable(code: int, text: str) -> None:
 
 
 def test_vector_failed() -> None:
-    """An invalid vector is named in the error."""
+    """This function checks that an invalid vector is named in the error."""
     client, _ = make_client(
         {"getDataFromVectorsAndLatestNPeriods": ok_answer("vector_failed.json")}
     )
@@ -440,7 +442,7 @@ def test_vector_failed() -> None:
 
 
 def test_many_failures_truncated() -> None:
-    """At most ten failures are named."""
+    """This function checks that at most ten failures are named."""
     payload = [
         {"status": "FAILED", "object": {"responseStatusCode": 4, "vectorId": i}}
         for i in range(1, 13)
@@ -450,7 +452,7 @@ def test_many_failures_truncated() -> None:
 
 
 def test_http_406_message() -> None:
-    """A 406 with a JSON message raises StatCanError with it."""
+    """This function checks that a 406 with a JSON message raises StatCanError with it."""
     client, _ = make_client(
         {
             "getSeriesInfoFromCubePidCoord": FakeResponse(
@@ -463,7 +465,7 @@ def test_http_406_message() -> None:
 
 
 def test_http_400_html_title() -> None:
-    """An HTML error page is summarised by its title."""
+    """This function checks that an HTML error page is summarised by its title."""
     html = b"<html><head><title>HTTP Status 400 - Bad Request</title></head></html>"
     client, _ = make_client(
         {"getDataFromVectorByReferencePeriodRange": FakeResponse(400, content=html)}
@@ -473,14 +475,14 @@ def test_http_400_html_title() -> None:
 
 
 def test_not_json() -> None:
-    """A 200 answer that is not JSON raises StatCanError."""
+    """This function checks that a 200 answer that is not JSON raises StatCanError."""
     client, _ = make_client({"getCodeSets": FakeResponse(200, content=b"oops")})
     with pytest.raises(StatCanError, match="did not answer JSON: oops"):
         client.code_sets()
 
 
 def test_post_retries_5xx_and_transport(sleeps: list[float]) -> None:
-    """POSTs retry 5xx and dropped connections, then succeed."""
+    """This function checks that POSTs retry 5xx and dropped connections, then succeed."""
     calls: list[int] = []
 
     def flaky(_body: Any) -> FakeResponse:
@@ -498,7 +500,7 @@ def test_post_retries_5xx_and_transport(sleeps: list[float]) -> None:
 
 
 def test_post_gives_up() -> None:
-    """Retries end with the last error."""
+    """This function checks that retries end with the last error."""
 
     def down(_body: Any) -> FakeResponse:
         raise requests.ConnectionError
@@ -518,7 +520,7 @@ def test_post_gives_up() -> None:
 # Changes
 # --------------------------------------------------------------------------- #
 def test_changed_tables() -> None:
-    """The changed-table list is dated by the URL."""
+    """This function checks that the changed-table list is dated by the URL."""
     client, session = make_client(
         {"getChangedCubeList": ok_answer("changed_cube_list.json")}
     )
@@ -530,7 +532,7 @@ def test_changed_tables() -> None:
 
 
 def test_changed_tables_none() -> None:
-    """A 404 'not found' is an empty list; other errors propagate."""
+    """This function checks that a 404 'not found' is an empty list; other errors propagate."""
     client, _ = make_client(
         {"getChangedCubeList": FakeResponse(404, load_fixture("not_found_404.json"))}
     )
@@ -543,7 +545,7 @@ def test_changed_tables_none() -> None:
 
 
 def test_changed_series() -> None:
-    """The changed-series list parses; a 404 means none."""
+    """This function checks that the changed-series list parses; a 404 means none."""
     payload = [
         {
             "status": "SUCCESS",
@@ -569,7 +571,7 @@ def test_changed_series() -> None:
 
 
 def test_download_table_memory_and_path(tmp_path: Path) -> None:
-    """The zip goes to memory or to the given path, nowhere else."""
+    """This function checks that the zip goes to memory or to the given path, nowhere else."""
     client, session = make_client(zip_routes())
     assert (
         client.table_csv_url("18-10-0004-01")
@@ -586,7 +588,7 @@ def test_download_table_memory_and_path(tmp_path: Path) -> None:
 
 
 def test_download_table_errors() -> None:
-    """Bad language, odd answers and HTTP errors raise."""
+    """This function checks that bad language, odd answers and HTTP errors raise."""
     client, _ = make_client(
         {
             "getFullTableDownloadCSV": FakeResponse(
@@ -617,7 +619,7 @@ def test_download_table_errors() -> None:
     ],
 )
 def test_exports_write(tmp_path: Path, method: str, suffix: str) -> None:
-    """Each writer fetches and writes a file."""
+    """This function checks that each writer fetches and writes a file."""
     client, _ = range_client()
     out = getattr(client, method)(
         tmp_path / f"x{suffix}", CPI, start="2026-06", as_polars=True
@@ -627,7 +629,7 @@ def test_exports_write(tmp_path: Path, method: str, suffix: str) -> None:
 
 
 def test_update_csv_and_new_observations(tmp_path: Path) -> None:
-    """The first run writes all; then only revised rows change."""
+    """This function checks that the first run writes all; then only revised rows change."""
     path = tmp_path / "cpi.csv"
     client, _ = range_client()
     first = client.update_csv(path, CPI, "2026-06", "2026-08")
@@ -650,7 +652,7 @@ def test_update_csv_and_new_observations(tmp_path: Path) -> None:
 
 
 def test_update_csv_nothing_fetched(tmp_path: Path) -> None:
-    """No data and no file: nothing is written."""
+    """This function checks that with no data and no file, nothing is written."""
     client, _ = make_client(
         {"getDataFromVectorByReferencePeriodRange": FakeResponse(200, [])}
     )

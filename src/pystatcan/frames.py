@@ -1,15 +1,15 @@
-"""The data-point frames: the long frame and its columns, the code lookups, the scaling and the tidy shape. No HTTP."""
+"""This module handles the data-point frames: the long frame and its columns, the code lookups, the scaling and the tidy shape. No HTTP."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re  # Parses vector, table and coordinate spellings.
-from typing import TYPE_CHECKING, Any
+import re  # For dropping "in <factor>" from units
+from typing import TYPE_CHECKING, Any  # For type-only imports and untyped JSON values
 
-import pandas as pd  # The tabular type returned throughout.
-from wrapkit.frames import tidy_frame
+import pandas as pd  # For building and typing DataFrames
+from wrapkit.frames import tidy_frame  # For the shared tidy shape
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping  # For iterable and mapping type hints
 
     # polars is an optional extra, imported lazily at runtime (as_polars).
 
@@ -45,7 +45,7 @@ _COMPARED = ["value", "symbol", "status", "scalar_factor_code"]
 # --------------------------------------------------------------------------- #
 def _points(objects: Iterable[Mapping[str, Any]]) -> pd.DataFrame:
     """
-    Flatten series objects with ``vectorDataPoint`` lists into raw rows.
+    This function flattens series objects with ``vectorDataPoint`` lists into raw rows.
 
     Args:
         objects (Iterable[Mapping[str, Any]]): Objects of a data answer.
@@ -76,7 +76,7 @@ def _points(objects: Iterable[Mapping[str, Any]]) -> pd.DataFrame:
 
 def _empty_data() -> pd.DataFrame:
     """
-    Return an empty data frame with the default columns and dtypes.
+    This function returns an empty data frame with the default columns and dtypes.
 
     Returns:
         pd.DataFrame: No rows.
@@ -95,7 +95,7 @@ def _code_map(
     rows: Iterable[Mapping[str, Any]], code: str, text: str
 ) -> dict[str, str | None]:
     """
-    Build a code -> text lookup from a code set.
+    This function builds a code -> text lookup from a code set.
 
     Args:
         rows (Iterable[Mapping[str, Any]]): The code set's rows.
@@ -110,7 +110,7 @@ def _code_map(
 
 def _mapped(codes: pd.Series, lookup: Mapping[str, str | None]) -> pd.Series:
     """
-    Map integer codes to text through a lookup; unknown codes stay missing.
+    This function maps integer codes to text through a lookup; unknown codes stay missing.
 
     Args:
         codes (pd.Series): The codes.
@@ -125,7 +125,7 @@ def _mapped(codes: pd.Series, lookup: Mapping[str, str | None]) -> pd.Series:
 
 def _drop_factor(unit: pd.Series, factor: pd.Series) -> pd.Series:
     """
-    Remove a trailing "in <factor>" from units, once values are scaled.
+    This function removes a trailing "in <factor>" from units, once values are scaled.
 
     Args:
         unit (pd.Series): Units, such as ``Persons in thousands``.
@@ -146,7 +146,7 @@ def _drop_factor(unit: pd.Series, factor: pd.Series) -> pd.Series:
 
 def _tidy(frame: pd.DataFrame) -> pd.DataFrame:
     """
-    Put a data frame into the shared tidy shape.
+    This function puts a data frame into the shared tidy shape.
 
     The unit names the scalar factor when it is not "units" and the unit does
     not already name it, as in ``Dollars (millions)`` (but ``Persons in
