@@ -49,8 +49,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
-      pages: write # deploy to GitHub Pages
-      id-token: write # verify the deployment origin (OIDC)
+      pages: write # to deploy to GitHub Pages
+      id-token: write # to verify the deployment's origin
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

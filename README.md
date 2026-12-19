@@ -2,11 +2,11 @@
 *This project is independent and not affiliated with or endorsed by Statistics Canada.*
 *It was built to make research data extraction from Statistics Canada less burdensome and more reproducible: every request is rate-limited and logged.*
 
-[![PyPI](https://img.shields.io/pypi/v/pystatcan-client.svg)](https://pypi.org/project/pystatcan-client/)
-[![Downloads](https://static.pepy.tech/badge/pystatcan-client/month)](https://pepy.tech/projects/pystatcan-client)
-[![GitHub release](https://img.shields.io/github/v/release/hmorao95/pystatcan-client)](https://github.com/hmorao95/pystatcan-client/releases)
 [![CI](https://github.com/hmorao95/pystatcan-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pystatcan-client/actions/workflows/ci.yml)
 [![Docs](https://github.com/hmorao95/pystatcan-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/pystatcan-client/actions/workflows/docs.yml)
+[![PyPI](https://img.shields.io/pypi/v/pystatcan-client.svg)](https://pypi.org/project/pystatcan-client/)
+[![GitHub release](https://img.shields.io/github/v/release/hmorao95/pystatcan-client)](https://github.com/hmorao95/pystatcan-client/releases)
+[![Downloads](https://static.pepy.tech/badge/pystatcan-client/month)](https://pepy.tech/projects/pystatcan-client)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -44,14 +44,28 @@ security level. This wrapper handles that for you:
 
 ## Quickstart
 
-Install it from PyPI (Python 3.12 or newer). No API key.
+Requires Python 3.12 or later. No API key.
 
 ```bash
-uv add pystatcan-client        # or: pip install pystatcan-client
-uv add "pystatcan-client[polars]"        # polars output; or: pip install "pystatcan-client[polars]"
+pip install pystatcan-client      # or: uv add pystatcan-client
 ```
 
-The import name is `pystatcan` and the command is `statcan`.
+The import name is `pystatcan` and the console script `statcan`. polars output
+(`as_polars=True`) is an optional extra:
+
+```bash
+pip install "pystatcan-client[polars]"      # or: uv add "pystatcan-client[polars]"
+```
+
+To work on the code instead, you need [git](https://git-scm.com/downloads) and
+[uv](https://docs.astral.sh/uv/):
+
+```bash
+git clone https://github.com/hmorao95/pystatcan-client.git
+cd pystatcan-client
+uv sync
+```
+
 In a uv project, run it with `uv run` (with pip, drop that prefix):
 
 ```bash
@@ -245,6 +259,22 @@ uv run statcan --log-level INFO latest v41690973
 uv run statcan --log-file run.log data v41690973 2020
 ```
 
+## Documentation
+
+A Sphinx documentation site lives under `docs/`: installation, a usage guide,
+the API reference generated from the docstrings and the changelog. CI builds
+it on every push and pull request
+([Docs workflow](https://github.com/hmorao95/pystatcan-client/actions/workflows/docs.yml),
+warnings are errors) and publishes it to
+<https://hmorao95.github.io/pystatcan-client/> from `main`. To build it locally:
+
+```bash
+uv sync --group docs
+uv run sphinx-build -W --keep-going -b html docs docs/_build/html
+```
+
+then open `docs/_build/html/index.html`.
+
 ## Layout
 
 <!-- docs-layout-start -->
@@ -315,7 +345,7 @@ uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 
 pystatcan-client requires Python 3.12 or newer. In a clone, `uv sync` uses
 Python 3.12, set in `.python-version` (uv downloads it if needed). CI runs the
-checks on 3.12.
+checks on 3.12 and the tests on 3.12 and 3.13.
 
 ## Citation
 
