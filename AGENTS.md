@@ -42,7 +42,7 @@ Layout:
   `.github/workflows/docs.yml`, not deployed while the repo is private.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-a PyPI dependency (`wrapkit>=0.9,<0.10`): the client base class
+a PyPI dependency (`wrapkit>=0.11,<0.12`): the client base class
 (`wrapkit.client.BaseClient`, with `RateLimit`, the throttle and the
 retries), the package logger, CLI logging and `run()`,
 `tidy_frame` / `as_polars`, the incremental helpers, `write_frame` and the
