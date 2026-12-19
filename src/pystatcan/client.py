@@ -74,7 +74,7 @@ from wrapkit.http import RateLimit  # For the WDS request limit
 from wrapkit.incremental import (
     read_existing,  # For reading a prior extract
     select_new,  # For picking new rows
-    upsert,  # For merging them into a CSV
+    update_frame,  # For updating a CSV
 )
 from wrapkit.io import write_frame  # For writing frames to files
 from wrapkit.log import package_logger  # For the package logger
@@ -155,6 +155,9 @@ VECTORS_PER_REQUEST = 100
 
 # The label of a full-table download: its errors have their own message.
 _DOWNLOAD = "download of table "
+
+# Columns of a stored CSV parsed back into numbers before comparing.
+_NUMBERS = ["value", "scalar_factor_code"]
 
 _log = package_logger(_PACKAGE)
 
@@ -1356,7 +1359,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         kwargs.pop("as_polars", None)
         fresh: pd.DataFrame = self.get_data(vectors, start, end, **kwargs)
         compared = self._compared(fresh)
-        stored = read_existing(existing, fresh, ["value", "scalar_factor_code"])
+        stored = read_existing(existing, fresh, _NUMBERS)
         return select_new(
             fresh, stored, _KEY, compared, include_revisions=include_revisions
         )
@@ -1375,6 +1378,10 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         The first run writes everything fetched. Later runs fetch the range
         again, replace revised rows, add new ones and keep stored rows the
         range no longer covers. Rows are keyed by ``vector`` and ``date``.
+        The update is wrapkit's ``update_frame``: the file is sorted by the
+        key and has the same bytes on every run, and a stored file with
+        other columns (the tidy shape against the default one) raises
+        ``wrapkit.incremental.SchemaChangeError``.
 
         Args:
             path (str | Path): The CSV file.
@@ -1391,21 +1398,31 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         path = Path(path)
         kwargs.pop("as_polars", None)
         fresh: pd.DataFrame = self.get_data(vectors, start, end, **kwargs)
-        if not path.exists() or path.stat().st_size == 0:
-            if fresh.empty:
+        if fresh.empty:
+            # Nothing fetched adds nothing: leave the file as it is (and do
+            # not create a header-only file on a first run).
+            if not path.exists() or path.stat().st_size == 0:
                 _log.info("No data fetched; %s not written", path)
-                return fresh
-            fresh.to_csv(path, index=False)
-            _log.info("Created %s with %d rows", path, len(fresh))
+            else:
+                _log.info("%s is already up to date", path)
             return fresh
-        stored = read_existing(path, fresh, ["value", "scalar_factor_code"])
-        changed = select_new(fresh, stored, _KEY, self._compared(fresh))
-        if changed.empty:
-            _log.info("%s is already up to date", path)
-            return changed
-        combined = upsert(stored, fresh, _KEY, _KEY, date_cols=("date", "release_time"))
-        combined.to_csv(path, index=False)
-        _log.info(
-            "Upserted %d rows into %s (%d rows)", len(changed), path, len(combined)
+        result = update_frame(
+            path,
+            fresh,
+            _KEY,
+            value_cols=self._compared(fresh),
+            number_cols=_NUMBERS,
+            date_cols=("date", "release_time"),
         )
-        return changed
+        if result.created:
+            _log.info("Created %s with %d rows", path, result.rows)
+        elif not result.written:
+            _log.info("%s is already up to date", path)
+        else:
+            _log.info(
+                "Upserted %d rows into %s (%d rows)",
+                len(result.changes),
+                path,
+                result.rows,
+            )
+        return result.changes

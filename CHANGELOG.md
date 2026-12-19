@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- `update_csv` runs on wrapkit's shared update, `update_frame`, instead of
+  chaining `read_existing`, `select_new` and `upsert` and writing with
+  `DataFrame.to_csv`. What it adds, keeps and returns is unchanged (the
+  `vector` and `date` key, the compared value, symbol, status, scalar
+  factor and unit columns, nothing written when nothing was fetched), but:
+  - the CSV is written through `wrapkit.io.write_frame`, so the same extract
+    has the same bytes on every run and operating system (`\n` line
+    endings), and the first run's file is sorted by the key like every later
+    one (it used to keep the fetch order);
+  - a stored file with other columns (the tidy shape against the default
+    one) raises `wrapkit.incremental.SchemaChangeError` instead of being
+    merged into a mixed file.
+
 ## [0.2.0] - 2026-12-19
 
 ### Changed

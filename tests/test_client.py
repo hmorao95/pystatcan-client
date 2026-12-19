@@ -17,6 +17,7 @@ import pandas as pd  # For timestamps, missing values and reading CSVs
 import pytest  # For parametrize, raises, approx and caplog
 import requests  # For the connection error a dropped request raises
 from wrapkit.http import RateLimitError  # For the rate-limit error
+from wrapkit.incremental import SchemaChangeError  # For the shape-change error
 from wrapkit.testing import (
     FakeResponse as WrapkitResponse,  # For wrapkit's canned response
 )
@@ -659,3 +660,20 @@ def test_update_csv_nothing_fetched(tmp_path: Path) -> None:
     path = tmp_path / "none.csv"
     assert client.update_csv(path, CPI, "2026").empty
     assert not path.exists()
+
+
+def test_update_csv_refuses_another_shape(tmp_path: Path) -> None:
+    """This function checks that a stored file of another shape raises, and an empty pull leaves it."""
+    path = tmp_path / "cpi.csv"
+    client, _ = range_client()
+    client.update_csv(path, CPI, "2026-06", "2026-08")
+    written = path.read_bytes()
+    assert b"\r\n" not in written
+    with pytest.raises(SchemaChangeError):
+        client.update_csv(path, CPI, "2026-06", "2026-08", tidy=True)
+    assert path.read_bytes() == written
+    empty, _ = make_client(
+        {"getDataFromVectorByReferencePeriodRange": FakeResponse(200, [])}
+    )
+    assert empty.update_csv(path, CPI, "2026").empty
+    assert path.read_bytes() == written
