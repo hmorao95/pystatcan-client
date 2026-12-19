@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Changed
 
+- The first release on PyPI (`pip install pystatcan-client`). A published
+  GitHub release now publishes to PyPI (`publish.yml`, Trusted Publishing,
+  no manual trigger); the docs deploy to GitHub Pages
+  (<https://hmorao95.github.io/pystatcan-client/>) from `main`; CI runs the
+  tests on Python 3.12 and 3.13.
 - Require wrapkit 0.11 (`wrapkit>=0.11,<0.12`). `StatCan` subclasses
   `BaseClient`, so every answer is now recorded with its time and hashes and
   the client can record and replay snapshots. Files it writes through
@@ -53,10 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   workflows (zizmor, actionlint, check-github-workflows). The repository
   gained a pull request template and an `.editorconfig`.
 - Renamed to `pystatcan-client` (was `statcan-api`): the PyPI distribution and the repository (and the console command, where it carried the old name). The import package is unchanged.
-- Published to PyPI as `pystatcan-client`; wrapkit now comes from PyPI.
+- wrapkit now comes from PyPI.
 - **Breaking:** Python 3.12 is now the minimum supported version (3.10 reached
   end of life in October 2026); 3.10 and 3.11 users keep the last release that
-  supports them (0.1.0). CI runs on 3.12.
+  supports them (0.1.0). CI's quality checks run on 3.12.
 - Lock refreshed; soupsieve 4.x (security fixes).
 - Every import carries a comment on what the module uses it for, and every
   docstring summary starts with "This module", "This class", "This method" or
@@ -102,5 +109,6 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   lists split into batches of 100 (`VECTORS_PER_REQUEST`).
 - The `statcan` command-line interface.
 
-[Unreleased]: https://github.com/hmorao95/pystatcan-client/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/hmorao95/pystatcan-client/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hmorao95/pystatcan-client/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hmorao95/pystatcan-client/releases/tag/v0.1.0

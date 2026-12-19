@@ -39,7 +39,8 @@ Layout:
   `test_<module>.py` per module, plus `test_live.py`. No network.
 - `outputs/`: default destination for CLI extracts (contents gitignored).
 - `docs/`: Sphinx site (MyST pages, autodoc API reference), built by
-  `.github/workflows/docs.yml`, not deployed while the repo is private.
+  `.github/workflows/docs.yml`; the site deploys to GitHub Pages
+  (https://hmorao95.github.io/pystatcan-client/) from `main`.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
 a PyPI dependency (`wrapkit>=0.11,<0.12`): the client base class
@@ -81,8 +82,8 @@ with it.
 uv sync
 ```
 
-`.python-version` pins Python 3.12, the supported floor, locally. CI runs on
-3.12 via `UV_PYTHON`.
+`.python-version` pins Python 3.12, the supported floor, locally. CI runs the
+quality checks on 3.12 via `UV_PYTHON` and the tests on 3.12 and 3.13.
 
 ## Quality gate (must pass before every commit)
 
@@ -192,10 +193,11 @@ Canada's terms forbid redistributing is committed or shipped in the package.
   the version in `pyproject.toml`, `__version__` in
   `src/pystatcan/__init__.py`, `CITATION.cff`, the README citation and
   `uv.lock`, then `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- The package is on PyPI as `pystatcan-client`. Publishing a GitHub release runs
-  `.github/workflows/publish.yml` (Trusted Publishing), which checks that the
-  tag, `pyproject.toml`, `CITATION.cff` and
-  `__version__` agree and uploads the build.
+- A published GitHub release publishes to PyPI as `pystatcan-client`:
+  `.github/workflows/publish.yml` (uv build + `uv publish` via PyPI Trusted
+  Publishing, no token) runs on `release: published`, from the release tag, and
+  first checks that the tag, `pyproject`, `CITATION` and `__version__` versions
+  agree. It needs the `pypi` environment and the PyPI trusted publisher.
 - Workflow actions are pinned to commit SHAs (the version in a comment);
   Dependabot keeps the pins current, offering only releases at least seven
   days old.
