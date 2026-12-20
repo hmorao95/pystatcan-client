@@ -229,7 +229,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
                 :data:`VECTORS_PER_REQUEST`.
             RateLimitError: If ``requests_per_second`` is faster than
                 :data:`WDS_LIMIT`.
-        """  # ruff: ignore[docstring-extraneous-exception] - RateLimitError is raised by wrapkit's Throttle
+        """  # ruff: ignore[extraneous-docstring-exception] - RateLimitError is raised by wrapkit's Throttle
         if not 1 <= batch_size <= VECTORS_PER_REQUEST:
             msg = f"batch_size must be between 1 and {VECTORS_PER_REQUEST}, got {batch_size!r}."
             raise ValueError(msg)
@@ -361,7 +361,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         Raises:
             requests.RequestException: The last transport error, once retries
                 are used up, or at once when retrying cannot help.
-        """  # ruff: ignore[docstring-extraneous-exception] - raised by BaseClient._send
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by BaseClient._send
         resp = self._send("POST", method, json=body, label=what)
         return self._decode_json(resp, what)
 
@@ -1210,7 +1210,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
         Raises:
             StatCanError: If the download fails.
-        """  # ruff: ignore[docstring-extraneous-exception] - raised by the _check hook
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by the _check hook
         url = self.table_csv_url(table, language)
         what = f"{_DOWNLOAD}{_product_id(table)}"
         # _check raises the download's own error message.
