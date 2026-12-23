@@ -73,6 +73,11 @@ with it.
 - Some units already name the scalar factor (`Persons in thousands`, scalar
   factor `thousands`). Values are returned as published; `scale=True`
   multiplies them out and drops that suffix.
+- Series of tables without vectors (the 2021 census, 98-10-0001) all have
+  `vectorId` 0, and `getSeriesInfoFromVector` refuses vector 0. Never key a
+  series by `vectorId` alone: use `frames._series_key`.
+- `getAllCubesListLite` gives UTC instants (a date is 04:00Z or 05:00Z); the
+  other methods give Eastern times without an offset.
 - Coordinates have ten positions; the WDS refuses shorter ones (HTTP 406),
   so the client pads them.
 

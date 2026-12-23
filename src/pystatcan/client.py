@@ -95,8 +95,11 @@ from pystatcan.frames import (
     _drop_factor,  # For dropping a scaled unit's factor
     _empty_data,  # For the empty data frame
     _mapped,  # For mapping codes to text
+    _place,  # For sorting series without a vector
     _points,  # For flattening data points
+    _series_key,  # For naming a series, with or without a vector
     _tidy,  # For the tidy shape
+    _vector_name,  # For spelling vectors
 )
 from pystatcan.periods import (
     _end_date,  # For range ends
@@ -123,6 +126,8 @@ if TYPE_CHECKING:
     # polars is an optional extra, imported lazily at runtime (as_polars).
     import polars as pl  # For the polars DataFrame type hint
     import requests  # For the session and response type hints
+
+    from pystatcan.frames import _SeriesKey  # For the series memo's key type hint
 
 # Package name: the logger and the polars install hint use it.
 _PACKAGE = "pystatcan"
@@ -248,7 +253,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         self._codes: dict[str, list[dict[str, Any]]] | None = None
         self._cubes: list[dict[str, Any]] | None = None
         self._meta: dict[int, dict[str, Any]] = {}
-        self._series: dict[int, dict[str, Any]] = {}
+        self._series: dict[_SeriesKey, dict[str, Any]] = {}
 
     @override
     def _repr_fields(self) -> dict[str, object]:
@@ -451,8 +456,9 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
         Returns:
             pd.DataFrame: ``table`` (product id), ``table_number``,
-            ``cansim_id``, ``title``, ``frequency``, ``start``, ``end``,
-            ``release_time``, ``archived`` (bool), ``subjects`` and ``surveys``
+            ``cansim_id``, ``title``, ``frequency``, ``start`` and ``end``
+            (first and last reference period, as dates), ``release_time``
+            (Eastern time), ``archived`` (bool), ``subjects`` and ``surveys``
             (codes joined by ``;``).
         """
         if self._cubes is None:
@@ -479,8 +485,15 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         if frame.empty:
             return frame
         for col in ("start", "end", "release_time"):
+            # The list gives UTC instants: a date is midnight in Ottawa (04:00
+            # or 05:00 UTC), a release at 08:30 Eastern is 12:30 or 13:30 UTC.
             stamps = pd.to_datetime(frame[col], utc=True, errors="coerce")
-            frame[col] = stamps.dt.tz_convert(None).astype("datetime64[ns]")
+            local = stamps.dt.tz_convert("America/Toronto").dt.tz_localize(None)
+            if col != "release_time":
+                # Toronto's own offset before 1895 is not a whole number of
+                # hours: rounding brings those dates back to midnight too.
+                local = local.dt.round("D")
+            frame[col] = local.astype("datetime64[ns]")
         if search:
             words = search.lower().split()
             digits = re.sub(r"[\s-]", "", search)
@@ -554,25 +567,65 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     # ------------------------------------------------------------------ #
     # Series information
     # ------------------------------------------------------------------ #
-    def _info_objects(self, ids: Sequence[int]) -> list[dict[str, Any]]:
+    def _info_objects(self, keys: Sequence[_SeriesKey]) -> list[dict[str, Any]]:
         """
-        This method returns the series information of vectors, fetching unknown ones.
+        This method returns the information of series, fetching unknown ones.
 
         Args:
-            ids (Sequence[int]): Vector numbers.
+            keys (Sequence[_SeriesKey]): Vector numbers, or the table and
+                coordinate of series without a vector.
 
         Returns:
             list[dict[str, Any]]: The series objects, in the order asked.
         """
-        missing = [v for v in ids if v not in self._series]
-        for batch in _chunks(missing, self.batch_size):
+        missing = [k for k in keys if k not in self._series]
+        vectors = [k for k in missing if not isinstance(k, tuple)]
+        for batch in _chunks(vectors, self.batch_size):
             what = f"series information of {len(batch)} vector(s)"
             body = [{"vectorId": v} for v in batch]
-            for obj in _objects(
-                self._post("getSeriesInfoFromVector", body, what), what
-            ):
-                self._series[int(obj["vectorId"])] = obj
-        return [self._series[v] for v in ids if v in self._series]
+            self._remember(
+                _objects(self._post("getSeriesInfoFromVector", body, what), what)
+            )
+        by_table: dict[int, list[str]] = {}
+        for key in missing:
+            if isinstance(key, tuple):
+                by_table.setdefault(key[0], []).append(key[1])
+        for pid, coordinates in by_table.items():
+            self._info_by_coordinate(pid, coordinates)
+        return [self._series[k] for k in keys if k in self._series]
+
+    def _info_by_coordinate(
+        self, pid: int, coordinates: Sequence[str]
+    ) -> list[dict[str, Any]]:
+        """
+        This method fetches the information of series named by coordinate.
+
+        Args:
+            pid (int): The table's product id.
+            coordinates (Sequence[str]): Coordinates with all ten positions.
+
+        Returns:
+            list[dict[str, Any]]: The series objects, as the WDS answers them.
+        """
+        found: list[dict[str, Any]] = []
+        for batch in _chunks(coordinates, self.batch_size):
+            what = f"series information of {len(batch)} coordinate(s) of table {pid}"
+            body = [{"productId": pid, "coordinate": c} for c in batch]
+            found += _objects(
+                self._post("getSeriesInfoFromCubePidCoord", body, what), what
+            )
+        self._remember(found)
+        return found
+
+    def _remember(self, objects: Iterable[dict[str, Any]]) -> None:
+        """
+        This method keeps series information in memory for later calls.
+
+        Args:
+            objects (Iterable[dict[str, Any]]): Series objects.
+        """
+        for obj in objects:
+            self._series[_series_key(obj)] = obj
 
     def _info_frame(self, objects: Iterable[Mapping[str, Any]]) -> pd.DataFrame:
         """
@@ -587,7 +640,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         look = self._lookups()
         rows = [
             {
-                "vector": f"v{int(obj['vectorId'])}",
+                "vector": _vector_name(obj["vectorId"]),
                 "table": f"{int(obj['productId']):08d}",
                 "coordinate": obj.get("coordinate"),
                 "title": obj.get("SeriesTitleEn"),
@@ -637,19 +690,11 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
                 string are separated by commas, semicolons or spaces.
 
         Returns:
-            pd.DataFrame: As :meth:`series_info`.
+            pd.DataFrame: As :meth:`series_info`; ``vector`` is missing for
+            the series of a table without vectors (such as the 2021 census
+            tables).
         """
-        pid = _product_id(table)
-        found: list[dict[str, Any]] = []
-        for batch in _chunks(_coordinates(coordinates), self.batch_size):
-            what = f"series information of {len(batch)} coordinate(s) of table {pid}"
-            body = [{"productId": pid, "coordinate": c} for c in batch]
-            objects = _objects(
-                self._post("getSeriesInfoFromCubePidCoord", body, what), what
-            )
-            for obj in objects:
-                self._series[int(obj["vectorId"])] = obj
-            found.extend(objects)
+        found = self._info_by_coordinate(_product_id(table), _coordinates(coordinates))
         return self._info_frame(found)
 
     # ------------------------------------------------------------------ #
@@ -670,7 +715,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         Args:
             objects (list[dict[str, Any]]): Series objects with data points.
             labels (bool): Add ``title`` and ``unit`` from the series
-                information (one request per batch of new vectors).
+                information (one request per batch of new series).
             scale (bool): Multiply values by their scalar factor.
             tidy (bool): Return the shared tidy shape.
             as_polars (bool): Return a polars DataFrame.
@@ -683,10 +728,10 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             frame = _empty_data()
         else:
             look = self._lookups()
-            info: dict[int, Mapping[str, Any]] = {}
+            info: dict[_SeriesKey, Mapping[str, Any]] = {}
             if labels:
-                ids = list(dict.fromkeys(raw["vector_id"].tolist()))
-                info = {int(o["vectorId"]): o for o in self._info_objects(ids)}
+                keys = list(dict.fromkeys(raw["series"].tolist()))
+                info = {_series_key(o): o for o in self._info_objects(keys)}
             frame = self._data_frame(raw, look, info, scale=scale)
         if tidy:
             frame = _tidy(frame)
@@ -696,7 +741,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     def _data_frame(
         raw: pd.DataFrame,
         look: Mapping[str, Mapping[str, str | None]],
-        info: Mapping[int, Mapping[str, Any]],
+        info: Mapping[_SeriesKey, Mapping[str, Any]],
         *,
         scale: bool,
     ) -> pd.DataFrame:
@@ -706,20 +751,21 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         Args:
             raw (pd.DataFrame): Rows from :func:`_points`.
             look (Mapping[str, Mapping[str, str | None]]): Code lookups.
-            info (Mapping[int, Mapping[str, Any]]): Series information by
-                vector number (empty without labels).
+            info (Mapping[_SeriesKey, Mapping[str, Any]]): Series information
+                by series key (empty without labels).
             scale (bool): Multiply values by their scalar factor.
 
         Returns:
-            pd.DataFrame: The default data shape, sorted by vector and date.
+            pd.DataFrame: The default data shape, sorted by vector and date
+            (series without a vector by coordinate and date).
         """
-        ids = raw["vector_id"]
+        ids, series = raw["vector_id"], raw["series"]
         value = pd.to_numeric(raw["value"], errors="coerce").astype("float64")
         factor = pd.to_numeric(raw["scalar_factor_code"], errors="coerce").astype(
             "Int64"
         )
         unit = _mapped(
-            ids.map(lambda v: info.get(v, {}).get("memberUomCode")), look["uom"]
+            series.map(lambda k: info.get(k, {}).get("memberUomCode")), look["uom"]
         )
         if scale:
             value *= 10.0 ** factor.fillna(0).astype("float64")
@@ -729,12 +775,12 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         frame = pd.DataFrame(
             {
                 "date": pd.to_datetime(raw["ref_per"], errors="coerce"),
-                "vector": ("v" + ids.astype(str)).astype("string"),
+                "vector": ids.map(_vector_name).astype("string"),
                 "table": raw["table"].astype("string"),
                 "coordinate": raw["coordinate"].astype("string"),
-                "title": ids.map(lambda v: info.get(v, {}).get("SeriesTitleEn")).astype(
-                    "string"
-                ),
+                "title": series.map(
+                    lambda k: info.get(k, {}).get("SeriesTitleEn")
+                ).astype("string"),
                 "frequency": _mapped(raw["frequency_code"], look["frequency"]),
                 "value": value,
                 "unit": unit,
@@ -754,8 +800,10 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         )
         frame["date"] = frame["date"].astype("datetime64[ns]")
         frame["release_time"] = frame["release_time"].astype("datetime64[ns]")
-        order = frame.assign(_id=ids).sort_values(["_id", "date"], kind="stable").index
-        return frame.loc[order].reset_index(drop=True)
+        order = frame.assign(_id=ids, _place=series.map(_place)).sort_values(
+            ["_id", "_place", "date"], kind="stable"
+        )
+        return frame.loc[order.index].reset_index(drop=True)
 
     @overload
     def latest(
@@ -803,7 +851,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             periods (int): Latest reference periods per vector.
             labels (bool): Add the series ``title`` (member names joined by
                 ``;``) and ``unit`` from the series information, one extra
-                request per batch of vectors not seen before by this client.
+                request per batch of series not seen before by this client.
             scale (bool): Multiply each value by its scalar factor (a value in
                 thousands times 1,000) and report the factor as units.
             tidy (bool): Return the shared tidy shape (``date``, ``vector``,
@@ -889,7 +937,9 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             as_polars (bool): Return a polars DataFrame.
 
         Returns:
-            pd.DataFrame | pl.DataFrame: As :meth:`latest`.
+            pd.DataFrame | pl.DataFrame: As :meth:`latest`. The series of a
+            table without vectors (such as the 2021 census tables) have a
+            missing ``vector`` and are told apart by ``coordinate``.
         """
         pid, n = _product_id(table), _periods(periods)
         found: list[dict[str, Any]] = []
@@ -1094,7 +1144,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             objects = []
         frame = pd.DataFrame(
             {
-                "vector": [f"v{int(o['vectorId'])}" for o in objects],
+                "vector": [_vector_name(o["vectorId"]) for o in objects],
                 "table": [f"{int(o['productId']):08d}" for o in objects],
                 "coordinate": [o.get("coordinate") for o in objects],
                 "release_time": [o.get("releaseTime") for o in objects],

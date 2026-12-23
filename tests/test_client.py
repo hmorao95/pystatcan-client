@@ -27,6 +27,7 @@ from fakes import (
     CPI,  # For the CPI vector
     LFS,  # For the LFS vector
     FakeResponse,  # For canned responses
+    FakeSession,  # For the fake session's type
     called_methods,  # For the WDS methods called
     load_fixture,  # For loading fixtures
     make_client,  # For a client on a fake session
@@ -150,6 +151,20 @@ def test_tables_and_search() -> None:
     assert all("price" in t.lower() for t in hits["title"])
     assert client.tables("18-10-0004-01")["table"].tolist() == ["18100004"]
     assert called_methods(session).count("getAllCubesListLite") == 1
+
+
+def test_tables_dates_and_release_time_are_eastern() -> None:
+    """This function checks that the list's UTC instants become dates and Eastern release times."""
+    payload = copy.deepcopy(load_fixture("cubes_list_lite.json"))[1:3]
+    # Toronto was 5 h 17 min 32 s behind UTC before 1895.
+    payload[1]["cubeStartDate"] = "1871-01-01T05:00:00Z"
+    client, _ = make_client({"getAllCubesListLite": FakeResponse(200, payload)})
+    frame = client.tables()
+    lfs, old = frame.iloc[0], frame.iloc[1]
+    assert lfs["start"] == pd.Timestamp("1976-01-01")
+    assert lfs["end"] == pd.Timestamp("2026-11-01")
+    assert lfs["release_time"] == pd.Timestamp("2026-12-04 08:30")
+    assert old["start"] == pd.Timestamp("1871-01-01")
 
 
 def test_tables_empty() -> None:
@@ -326,6 +341,107 @@ def test_latest_by_coordinate() -> None:
     assert body == [
         {"productId": 18100004, "coordinate": "2.2.0.0.0.0.0.0.0.0", "latestN": 2}
     ]
+
+
+def _no_vector_client(**kwargs: Any) -> tuple[StatCan, FakeSession]:
+    """This function returns a client on a made-up WDS whose series all have vector 0."""
+
+    def series(query: dict[str, Any]) -> dict[str, Any]:
+        """This function names a made-up series after its table and coordinate."""
+        return {
+            "responseStatusCode": 0,
+            "productId": query["productId"],
+            "coordinate": query["coordinate"],
+            "vectorId": 0,
+            "frequencyCode": 18,
+            "scalarFactorCode": 0,
+        }
+
+    def data(body: list[dict[str, Any]]) -> FakeResponse:
+        """This function answers two data points per series, the member id as value."""
+        points = [{"refPer": "2016-01-01"}, {"refPer": "2021-01-01"}]
+        return FakeResponse(
+            200,
+            [
+                {
+                    "status": "SUCCESS",
+                    "object": {
+                        **series(q),
+                        "vectorDataPoint": [
+                            {**p, "value": int(q["coordinate"].split(".")[0])}
+                            for p in points
+                        ],
+                    },
+                }
+                for q in body
+            ],
+        )
+
+    def info(body: list[dict[str, Any]]) -> FakeResponse:
+        """This function answers a title naming the table and member."""
+        return FakeResponse(
+            200,
+            [
+                {
+                    "status": "SUCCESS",
+                    "object": {
+                        **series(q),
+                        "SeriesTitleEn": f"{q['productId']}/{q['coordinate'][:-16]}",
+                        "memberUomCode": 17,
+                    },
+                }
+                for q in body
+            ],
+        )
+
+    return make_client(
+        {
+            "getDataFromCubePidCoordAndLatestNPeriods": data,
+            "getSeriesInfoFromCubePidCoord": info,
+            "getSeriesInfoFromVector": ok_answer("vector_failed.json"),
+        },
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize("ask_info_first", [False, True])
+def test_latest_by_coordinate_without_vectors(*, ask_info_first: bool) -> None:
+    """This function checks that series without a vector keep their own title, unit and place."""
+    client, session = _no_vector_client(batch_size=2)
+    coordinates = "10.1,2.1,1.1"
+    if ask_info_first:
+        info = client.series_info_by_coordinate(98100001, coordinates)
+        assert info["vector"].isna().all()
+        assert info["title"].tolist() == [
+            "98100001/10.1",
+            "98100001/2.1",
+            "98100001/1.1",
+        ]
+    frame = client.latest_by_coordinate(98100001, coordinates, periods=2)
+    assert frame["vector"].isna().all()
+    assert frame["title"].tolist() == [
+        "98100001/1.1",
+        "98100001/1.1",
+        "98100001/2.1",
+        "98100001/2.1",
+        "98100001/10.1",
+        "98100001/10.1",
+    ]
+    assert frame["value"].tolist() == [1, 1, 2, 2, 10, 10]
+    assert frame["date"].dt.year.tolist() == [2016, 2021] * 3
+    assert set(frame["unit"]) == {"2002=100"}
+    # Two batches of information, asked once.
+    client.latest_by_coordinate(98100001, coordinates)
+    assert called_methods(session).count("getSeriesInfoFromCubePidCoord") == 2
+    assert "getSeriesInfoFromVector" not in called_methods(session)
+
+
+def test_series_without_vectors_are_kept_apart_by_table() -> None:
+    """This function checks that the same coordinate of two tables gets each table's title."""
+    client, _ = _no_vector_client()
+    for table in (98100001, 98100002):
+        frame = client.latest_by_coordinate(table, "1.1", tidy=True)
+        assert frame["title"].tolist() == [f"{table}/1.1"] * 2
 
 
 def test_get_data() -> None:

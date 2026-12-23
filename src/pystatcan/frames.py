@@ -39,6 +39,63 @@ _TIDY_DIMS = ["vector", "table", "coordinate", "title"]
 _KEY = ["vector", "date"]
 _COMPARED = ["value", "symbol", "status", "scalar_factor_code"]
 
+# What names a series: its vector number or, for a series without a vector,
+# its table's product id and its coordinate.
+type _SeriesKey = int | tuple[int, str]
+
+
+# --------------------------------------------------------------------------- #
+# Series
+# --------------------------------------------------------------------------- #
+def _series_key(obj: Mapping[str, Any]) -> _SeriesKey:
+    """
+    This function returns the key that names a series.
+
+    The WDS answers vector 0 for every series of a table without vectors (such
+    as the 2021 census tables), so 0 names no series.
+
+    Args:
+        obj (Mapping[str, Any]): An object of a data or series-information
+            answer.
+
+    Returns:
+        _SeriesKey: The vector number, or the product id and coordinate when
+        the series has no vector.
+    """
+    vector = int(obj["vectorId"])
+    return vector or (int(obj["productId"]), str(obj["coordinate"]))
+
+
+def _vector_name(vector_id: object) -> str | None:
+    """
+    This function spells a vector number as Statistics Canada prints it.
+
+    Args:
+        vector_id (object): The ``vectorId`` of an answer.
+
+    Returns:
+        str | None: For example ``"v41690973"``; ``None`` for 0, which means
+        that the series has no vector.
+    """
+    number = int(str(vector_id))
+    return f"v{number}" if number else None
+
+
+def _place(key: _SeriesKey) -> str:
+    """
+    This function returns the text that sorts series without a vector by coordinate.
+
+    Args:
+        key (_SeriesKey): The key of a series.
+
+    Returns:
+        str: The coordinate with each member id padded with zeros, so that
+        ``2.1`` sorts before ``10.1``; empty for a series with a vector.
+    """
+    if not isinstance(key, tuple):
+        return ""
+    return ".".join(part.zfill(10) for part in key[1].split("."))
+
 
 # --------------------------------------------------------------------------- #
 # Frames
@@ -56,6 +113,7 @@ def _points(objects: Iterable[Mapping[str, Any]]) -> pd.DataFrame:
     rows = [
         {
             "vector_id": int(obj["vectorId"]),
+            "series": _series_key(obj),
             "table": f"{int(obj['productId']):08d}",
             "coordinate": obj.get("coordinate"),
             "ref_per": point.get("refPer"),

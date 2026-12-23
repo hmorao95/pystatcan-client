@@ -21,6 +21,25 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   - a stored file with other columns (the tidy shape against the default
     one) raises `wrapkit.incremental.SchemaChangeError` instead of being
     merged into a mixed file.
+- `vector` is missing, instead of `v0`, for a series that has no vector
+  (every series of the 2021 census tables, such as 98-10-0001). Tell such
+  series apart by `table` and `coordinate`.
+
+### Fixed
+
+- `latest_by_coordinate` works on tables without vectors. With the default
+  `labels=True` it raised "vector is invalid", or, after
+  `series_info_by_coordinate` on the same client, gave every row the title
+  and unit of the last series asked about. Each row now has its own series'
+  title and unit, and rows are sorted by coordinate and date. Titles and units
+  saved from such a table with an earlier version may be wrong: fetch them
+  again. Values and coordinates were right, and files kept by `update_csv` are
+  not affected (it asks by vector).
+- `tables()` gives `start` and `end` as dates and `release_time` in Eastern
+  time, as the data methods do. They were UTC: a table ending in November 2026
+  had `end` 2026-11-01 04:00, so comparing it with `2026-11-01` found nothing,
+  and an 08:30 release read 12:30 or 13:30. A table list saved with an earlier
+  version still has the UTC times: fetch it again.
 
 ## [0.2.0] - 2026-12-19
 
