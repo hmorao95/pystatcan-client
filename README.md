@@ -116,12 +116,15 @@ number printed on the website (`18-10-0004-01`). A period bound covers its
 whole period: `start="2020"` starts on 2020-01-01, `end="2024-06"` ends on
 2024-06-30.
 
+`tables()` gives each table's first and last reference period (`start`,
+`end`) as dates and its `release_time` in Eastern time.
+
 The data methods return one row per vector and reference period:
 
 | column | meaning |
 |---|---|
 | `date` | start of the reference period |
-| `vector`, `table`, `coordinate` | the series (`v41690973`), its table's product id (`18100004`) and coordinate |
+| `vector`, `table`, `coordinate` | the series (`v41690973`; missing for a table without vectors), its table's product id (`18100004`) and coordinate |
 | `title` | member names joined by `;` (`Canada;All-items`) |
 | `frequency` | `Monthly`, `Quarterly`, ... |
 | `value` | the value as published (see "Scalar factors") |
@@ -135,9 +138,14 @@ The data methods return one row per vector and reference period:
 
 `symbol`, `status`, `frequency`, `unit` and `scalar_factor` are labelled from
 the WDS code sets, fetched once per client. `title` and `unit` come from the
-series information (one extra request per batch of new vectors; pass
+series information (one extra request per batch of new series; pass
 `labels=False` to skip it). `tidy=True` gives the shape shared by the sibling
 wrappers: `date`, `vector`, `table`, `coordinate`, `title`, `value`, `unit`.
+
+Some tables, such as those of the 2021 census (`98-10-0001-01`), have no
+vectors. Ask for their series with `latest_by_coordinate` and
+`series_info_by_coordinate`; `vector` is then missing and `coordinate` tells
+the series apart.
 
 ### Scalar factors
 
