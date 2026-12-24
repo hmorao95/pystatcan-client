@@ -362,7 +362,7 @@ checks on 3.12 and the tests on 3.12 and 3.13.
 
 If you use this wrapper, please cite it (see `CITATION.cff` in the source distribution):
 
-> Morão, H. (2026). *pystatcan-client* (v0.2.0) [Software].
+> Morão, H. (2026). *pystatcan-client* (v0.3.0) [Software].
 > https://github.com/hmorao95/pystatcan-client
 
 Please also credit the data as Statistics Canada asks; see "Data and terms".
