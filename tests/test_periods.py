@@ -73,15 +73,20 @@ def test_every_spelling_of_a_day_is_that_day(given: object) -> None:
         ("06/2024", "2024-06-01", "2024-06-30"),
         ("Jun 2024", "2024-06-01", "2024-06-30"),
         (pd.Period("2024Q2"), "2024-04-01", "2024-06-30"),
+        # A week, and the fiscal year and quarter that end in March 2026.
+        (pd.Period("2026-08-05", freq="W"), "2026-08-03", "2026-08-09"),
+        (pd.Period("2026", freq="Y-MAR"), "2025-04-01", "2026-03-31"),
+        (pd.Period("2026Q4", freq="Q-MAR"), "2026-01-01", "2026-03-31"),
         (np.datetime64("2024-06"), "2024-06-01", "2024-06-30"),
     ],
 )
 def test_every_spelling_of_a_period_covers_it(
     given: object, first: str, last: str
 ) -> None:
-    """This function checks that a year, a quarter and a month cover all their days."""
+    """This function checks that a year, a quarter, a month and a week cover all their days."""
     assert periods._start_date(given).isoformat() == first
     assert periods._end_date(given).isoformat() == last
+    assert periods._release_bound(given, end=False) == f"{first}T00:00"
     assert periods._release_bound(given, end=True) == f"{last}T23:59"
 
 
@@ -105,6 +110,11 @@ def test_a_quarter_written_first_covers_it() -> None:
         2024.10,
         float("nan"),
         "2026-08-01 10:00 GMT+2",
+        "2024-T2",
+        "2024T2",
+        "T2 2024",
+        "2t2024",
+        "2026-08-03/2026-08-09",
         "",
         None,
         True,

@@ -22,8 +22,16 @@ _MINUTE = pd.Timedelta(minutes=1)
 # 1.9.2026, 26-08-01.
 _YEAR_LAST = re.compile(r"(\d{1,2})[/.\- ](\d{1,2})[/.\- ](\d{4}|\d{1,2})(?!\d)")
 
-# An offset after a zone's name: pandas reads GMT+2 as two hours behind GMT.
-_NAMED_OFFSET = re.compile(r"(?:GMT|UTC)\s*[+-]", re.IGNORECASE)
+# Text that pandas reads as something else without a word: an offset after a
+# zone's name (GMT+2 becomes two hours behind GMT), a quarter written with a T
+# (2024-T2 becomes February) and a range such as 2026-08-03/2026-08-09 (its end
+# becomes an offset).
+_MISREAD = re.compile(
+    r"(?:GMT|UTC)\s*[+-]"
+    r"|^\d{4}[-/ ]?T[1-4]$|^[1-4]T[-/ ]?\d{4}$|^T[1-4][-/ ]?\d{4}$"
+    r"|\d/\d{4}-",
+    re.IGNORECASE,
+)
 
 _MONTHS_A_YEAR = 12
 
@@ -38,9 +46,9 @@ def _year_first(text: str) -> str | None:
     Returns:
         str | None: ``2026-08-31`` for ``31/08/2026`` or ``08/31/2026``, any
         other clear text as given, and ``None`` for text that can be read in
-        two ways (``01/09/2026``, ``26-08-01``, ``10:00 GMT+2``).
+        two ways (``01/09/2026``, ``26-08-01``, ``2026-T3``).
     """
-    if _NAMED_OFFSET.search(text) or not re.search(r"\d{4}", text):
+    if _MISREAD.search(text) or not re.search(r"\d{4}", text):
         return None
     match = _YEAR_LAST.match(text)
     if match is None:
@@ -56,13 +64,14 @@ def _span(label: object) -> tuple[pd.Timestamp, pd.Timestamp]:
     This function reads any date argument as the first and the last minute it covers.
 
     A year, a quarter, a month and a day cover all of their time; so does a
-    date object, or a datetime or timestamp object at midnight. A text with a
-    time, and any other datetime or timestamp, is that one minute.
+    date or period object, or a datetime or timestamp object at midnight. A
+    text with a time, and any other datetime or timestamp, is that one minute.
 
     Args:
         label (object): ``2024``, ``2024-Q2``, ``2024-06``, ``2024-06-15`` (or
             ``20240615``, ``2024/6/15``, ``15 June 2024``),
-            ``2024-06-15T08:30``, ``today`` or a date, datetime or timestamp.
+            ``2024-06-15T08:30``, ``today`` or a date, datetime, timestamp or
+            period.
 
     Returns:
         tuple[pd.Timestamp, pd.Timestamp]: The two minutes, in the zone of the
@@ -71,6 +80,9 @@ def _span(label: object) -> tuple[pd.Timestamp, pd.Timestamp]:
     Raises:
         ValueError: If the argument is not a date or can be read in two ways.
     """
+    if isinstance(label, pd.Period):
+        # Its text loses the end of a week and of a fiscal year or quarter.
+        return label.start_time, label.end_time.floor("min")
     text = str(label).strip()
     if text.lower() in {"now", "today"}:
         text = _today().isoformat()

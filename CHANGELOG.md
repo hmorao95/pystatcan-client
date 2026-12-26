@@ -14,10 +14,11 @@ The faults below are in every release so far (0.1.0 to 0.3.0).
 - A date that can be read in two ways, such as `01/09/2025` or `26-08-01`,
   raises a `ValueError` that names the accepted forms, in `get_data`,
   `released`, `changed_tables`, the writers, `update_csv` and on the command
-  line. `01/09/2025` was read as 9 January and `26-08-01` as 26 August 2001. An
-  extract asked for with such a date may cover other days than you meant: ask
-  again with `YYYY-MM-DD`. A number with decimals is refused as a date too
-  (`2024.10` was read as January).
+  line. `01/09/2025` was read as 9 January and `26-08-01` as 26 August 2001. A
+  quarter written with a T (`2024-T2`) was read as February and is refused too:
+  write `2024-Q2`. An extract asked for with such a date may cover other days
+  than you meant: ask again with `YYYY-MM-DD`. A number with decimals is refused
+  as a date as well (`2024.10` was read as January).
 - A coordinate given as a number with decimals raises a `ValueError`, alone, in
   a list or in a pandas column. The number `2.10` is `2.1`, so member 1 came
   back instead of member 10. This also stops calls such as
@@ -47,6 +48,10 @@ The faults below are in every release so far (0.1.0 to 0.3.0).
   by `to_csv`, `to_excel`, `to_parquet` or `to_json` and the extracts from
   `released`.
 - `released` converts a time with a zone (`2026-09-14T12:00Z`,
+- A pandas `Period` that is a week, or a fiscal year or quarter, covers its own
+  days. As an end a week stopped on its first day, and a fiscal year
+  (`pd.Period("2026", freq="Y-MAR")`) was read as the calendar year 2026. Fetch
+  again what you asked for with such objects.
   `datetime.now(UTC)`) to Eastern time. Its clock time was sent as Eastern
   time, so a start in UTC missed the releases of the first four or five hours,
   and an end in UTC let in those of the four or five hours after it. Times
