@@ -43,6 +43,35 @@ def test_bad_answers() -> None:
         answers._envelope("text", "x")
 
 
+def test_changed_series_shapes() -> None:
+    """This function checks that the three known shapes of the changed-series list give the same series."""
+    series = {"responseStatusCode": 0, "vectorId": 7, "productId": 18100004}
+    item = {"status": "SUCCESS", "object": series}
+    # Reported of real answers: the series bare, or each in an item of its own.
+    assert answers._changed_series({**item, "object": [series]}, "x") == [series]
+    assert answers._changed_series({**item, "object": [item]}, "x") == [series]
+    # The sample of the user guide: a second envelope around the list.
+    guide = {**item, "object": {**item, "object": [series]}}
+    assert answers._changed_series(guide, "x") == [series]
+    assert answers._changed_series({**item, "object": []}, "x") == []
+
+
+def test_changed_series_refuses_other_answers() -> None:
+    """This function checks that a failed series and an unknown shape raise rather than read as nothing changed."""
+    envelope = {"status": "SUCCESS"}
+    failed = {"responseStatusCode": 4, "vectorId": 7, "productId": 18100004}
+    with pytest.raises(StatCanError, match="v7: vector is invalid"):
+        answers._changed_series({**envelope, "object": [failed]}, "x")
+    with pytest.raises(StatCanError, match="gone"):
+        answers._changed_series(
+            {**envelope, "object": [{"status": "FAILED", "object": "gone"}]}, "x"
+        )
+    with pytest.raises(StatCanError, match="unexpected"):
+        answers._changed_series({**envelope, "object": None}, "x")
+    with pytest.raises(StatCanError):
+        answers._changed_series([{**envelope, "object": failed}], "x")
+
+
 def test_message_of_odd_json() -> None:
     """This function checks that a JSON error without a message field is shown as is."""
     assert (

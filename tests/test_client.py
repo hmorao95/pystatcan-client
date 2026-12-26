@@ -695,22 +695,25 @@ def test_changed_tables_none() -> None:
 
 
 def test_changed_series() -> None:
-    """This function checks that the changed-series list parses; a 404 means none."""
-    payload = [
-        {
-            "status": "SUCCESS",
-            "object": {
-                "responseStatusCode": 0,
-                "vectorId": CPI,
-                "productId": 18100004,
-                "coordinate": "2.2.0.0.0.0.0.0.0.0",
-                "releaseTime": "2026-11-16T08:30",
-            },
-        }
-    ]
+    """
+    This function checks that the changed-series list parses; a 404 means none.
+
+    The payload is made up after the shape other public clients report of real
+    answers; ``test_answers.py`` covers the other two shapes.
+    """
+    series = {
+        "responseStatusCode": 0,
+        "vectorId": CPI,
+        "productId": 18100004,
+        "coordinate": "2.2.0.0.0.0.0.0.0.0",
+        "releaseTime": "2026-11-16T08:30",
+    }
+    payload = {"status": "SUCCESS", "object": [series, {**series, "vectorId": 0}]}
     client, _ = make_client({"getChangedSeriesList": FakeResponse(200, payload)})
     frame = client.changed_series()
     assert frame.iloc[0][["vector", "table"]].tolist() == ["v41690973", "18100004"]
+    assert frame["release_time"].eq(pd.Timestamp("2026-11-16 08:30")).all()
+    assert frame["vector"].isna().tolist() == [False, True]
     client, _ = make_client({})
     assert client.changed_series().empty
     client, _ = make_client(

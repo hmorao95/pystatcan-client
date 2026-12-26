@@ -38,6 +38,10 @@ The faults below are in 0.2.0 and 0.3.0.
   and an end in UTC let in those of the four or five hours after it. Times
   without a zone are Eastern time, as before. Fetch again what you asked for
   with such times.
+- `changed_series` and `statcan changed-series` read the list of a day with a
+  release. They failed with "unexpected answer" whenever there was something to
+  list. No answer of such a day was at hand: the client reads the shape in the
+  user guide and the two that other public clients report of real answers.
 ## [0.3.0] - 2026-12-24
 
 ### Changed

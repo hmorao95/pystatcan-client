@@ -212,6 +212,38 @@ def _objects(payload: object, what: str) -> list[dict[str, Any]]:
     return found
 
 
+def _changed_series(payload: object, what: str) -> list[dict[str, Any]]:
+    """
+    This function unpacks the answer of ``getChangedSeriesList``.
+
+    One envelope holds the list. The user guide shows a second envelope around
+    the list; real answers have been reported without it, with each series
+    bare or in an item of its own. All three are read.
+
+    Args:
+        payload (object): The decoded answer.
+        what (str): What was asked, for messages.
+
+    Returns:
+        list[dict[str, Any]]: The series.
+
+    Raises:
+        StatCanError: If the answer has none of these shapes, or any series
+            failed.
+    """  # ruff: ignore[extraneous-docstring-exception] - raised by _envelope and _objects
+    found = _envelope(payload, what)
+    if isinstance(found, dict):
+        found = _envelope(found, what)
+    if isinstance(found, list):
+        found = [
+            {"status": "SUCCESS", "object": item}
+            if isinstance(item, dict) and "object" not in item
+            else item
+            for item in found
+        ]
+    return _objects(found, what)
+
+
 def _envelope(payload: object, what: str) -> Any:  # ruff: ignore[any-type] - the object is a list, dict or str
     """
     This function unpacks a single ``{"status", "object"}`` answer.

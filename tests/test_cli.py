@@ -13,6 +13,7 @@ import pytest  # For fixtures, raises, capsys and monkeypatch
 import requests  # For the session type the fake stands in for
 
 from fakes import (
+    FakeResponse,  # For canned responses
     FakeSession,  # For the fake session
     base_routes,  # For the shared routes
     ok_answer,  # For 200 answers
@@ -80,6 +81,21 @@ def test_cli_commands(cli: FakeSession, tmp_path: Path) -> None:
 def test_cli_changed_series(cli: FakeSession) -> None:
     """This function checks that the changed-series command prints an empty list on 404."""
     assert "vector" in _run("changed-series")
+
+
+def test_cli_changed_series_on_a_release_day(cli: FakeSession) -> None:
+    """This function checks that the changed-series command prints the series of the list."""
+    series = {
+        "responseStatusCode": 0,
+        "vectorId": 41690973,
+        "productId": 18100004,
+        "coordinate": "2.2.0.0.0.0.0.0.0.0",
+        "releaseTime": "2026-11-16T08:30",
+    }
+    cli.routes["getChangedSeriesList"] = FakeResponse(
+        200, {"status": "SUCCESS", "object": [series]}
+    )
+    assert "v41690973" in _run("changed-series")
 
 
 def test_cli_dates_are_read_like_in_python(

@@ -82,6 +82,7 @@ from wrapkit.log import package_logger  # For the package logger
 from pystatcan.answers import (
     _HTTP_ERROR,  # For the HTTP error status
     _HTTP_NOT_FOUND,  # For the "not found" status
+    _changed_series,  # For unpacking the changed-series list
     _check_http,  # For raising the right HTTP error
     _envelope,  # For unpacking single answers
     _json,  # For decoding JSON answers
@@ -1143,7 +1144,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         """
         what = "series changed today"
         try:
-            objects = _objects(self._get("getChangedSeriesList", what), what)
+            objects = _changed_series(self._get("getChangedSeriesList", what), what)
         except StatCanError as exc:
             if f"HTTP {_HTTP_NOT_FOUND}" not in str(exc):
                 raise
