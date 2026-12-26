@@ -230,7 +230,7 @@ def _changed_series(payload: object, what: str) -> list[dict[str, Any]]:
     Raises:
         StatCanError: If the answer has none of these shapes, or any series
             failed.
-    """  # ruff: ignore[extraneous-docstring-exception] - raised by _envelope and _objects
+    """
     found = _envelope(payload, what)
     if isinstance(found, dict):
         found = _envelope(found, what)
@@ -241,7 +241,11 @@ def _changed_series(payload: object, what: str) -> list[dict[str, Any]]:
             else item
             for item in found
         ]
-    return _objects(found, what)
+    series = _objects(found, what)
+    if not all("vectorId" in s and "productId" in s for s in series):
+        msg = f"{what}: unexpected answer: {str(payload)[:200]}"
+        raise StatCanError(msg)
+    return series
 
 
 def _envelope(payload: object, what: str) -> Any:  # ruff: ignore[any-type] - the object is a list, dict or str

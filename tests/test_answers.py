@@ -66,8 +66,9 @@ def test_changed_series_refuses_other_answers() -> None:
         answers._changed_series(
             {**envelope, "object": [{"status": "FAILED", "object": "gone"}]}, "x"
         )
-    with pytest.raises(StatCanError, match="unexpected"):
-        answers._changed_series({**envelope, "object": None}, "x")
+    for odd in (None, [{"vectorId": 7}], [{"series": 7}]):
+        with pytest.raises(StatCanError, match="unexpected"):
+            answers._changed_series({**envelope, "object": odd}, "x")
     with pytest.raises(StatCanError):
         answers._changed_series([{**envelope, "object": failed}], "x")
 
