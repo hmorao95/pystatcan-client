@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
-The faults below are in 0.2.0 and 0.3.0.
+The faults below are in every release so far (0.1.0 to 0.3.0).
 
 ### Changed
 
