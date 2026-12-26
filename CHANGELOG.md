@@ -18,6 +18,13 @@ The faults below are in 0.2.0 and 0.3.0.
   extract asked for with such a date may cover other days than you meant: ask
   again with `YYYY-MM-DD`. A number with decimals is refused as a date too
   (`2024.10` was read as January).
+- A coordinate given as a number with decimals raises a `ValueError`, alone, in
+  a list or in a pandas column. The number `2.10` is `2.1`, so member 1 came
+  back instead of member 10. This also stops calls such as
+  `latest_by_coordinate(18100004, 2.2)`, which worked: write `"2.2"`, and read
+  a file of coordinates with `dtype=str`. The command line always kept the text
+  typed. Check extracts asked for with numbers: where `coordinate` reads
+  `2.1.0.0.0.0.0.0.0.0` and you meant `2.10`, fetch them again.
 - Series with fiscal years, school years or multi-year periods (2023/2024) are
   named in a logged warning, because `date` holds the first year of the period
   only and nothing said so. The columns are unchanged. Stored rows are right as

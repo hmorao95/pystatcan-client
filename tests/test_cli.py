@@ -98,6 +98,19 @@ def test_cli_changed_series_on_a_release_day(cli: FakeSession) -> None:
     assert "v41690973" in _run("changed-series")
 
 
+@pytest.mark.parametrize(
+    "typed", [["2.10"], ["--coordinates", "2.10"], ["--coordinates=2.10"]]
+)
+def test_cli_coordinate_keeps_its_final_zero(
+    monkeypatch: pytest.MonkeyPatch, cli: FakeSession, typed: list[str]
+) -> None:
+    """This function checks that 2.10 typed on the command line asks for member 10, not member 1."""
+    monkeypatch.setattr("sys.argv", ["statcan", "coordinate", "18100004", *typed])
+    cli_module.cli()
+    asked = [body for _, url, body in cli.calls if url.endswith("LatestNPeriods")]
+    assert asked[0][0]["coordinate"] == "2.10.0.0.0.0.0.0.0.0"
+
+
 def test_cli_dates_are_read_like_in_python(
     monkeypatch: pytest.MonkeyPatch,
     cli: FakeSession,

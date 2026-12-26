@@ -2,6 +2,7 @@
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import numbers  # For refusing coordinates given as numbers with decimals
 import re  # For reading vector, table and coordinate spellings
 from collections.abc import Iterable  # For accepting iterable arguments
 from typing import TYPE_CHECKING, Any  # For type-only imports and untyped batches
@@ -134,15 +135,25 @@ def _coordinate(value: object) -> str:
     This function spells a coordinate with all ten positions.
 
     Args:
-        value (object): Member ids joined by dots, such as ``"2.2"``; missing
-            trailing positions are zeros.
+        value (object): Member ids joined by dots, as text such as ``"2.2"``;
+            missing trailing positions are zeros. A single member id may be a
+            whole number.
 
     Returns:
         str: The coordinate, such as ``"2.2.0.0.0.0.0.0.0.0"``.
 
     Raises:
-        ValueError: If it is not a dotted list of at most ten member ids.
+        ValueError: If it is not a dotted list of at most ten member ids, or
+            is a number with decimals: as a number ``2.10`` is ``2.1``, which
+            names another series.
     """
+    if isinstance(value, numbers.Real) and not isinstance(value, numbers.Integral):
+        msg = (
+            f"Coordinate {value!r} is a number, which does not tell 2.1 from 2.10 "
+            "(two series): give coordinates as text, such as '2.10', and read a "
+            "file that holds them with dtype=str."
+        )
+        raise ValueError(msg)  # ruff: ignore[type-check-without-type-error] - like every bad argument here
     parts = str(value).strip().split(".")
     if not all(p.isdigit() for p in parts) or len(parts) > _COORDINATE_LENGTH:
         msg = f"Not a coordinate: {value!r} (expected member ids joined by dots, e.g. '2.2')."
@@ -156,8 +167,8 @@ def _coordinates(values: object) -> list[str]:
     This function reads one or several coordinates, dropping repeats but keeping the order.
 
     Args:
-        values (object): A coordinate, a string of several separated by
-            commas, semicolons or spaces, or an iterable.
+        values (object): A coordinate as text, a string of several separated
+            by commas, semicolons or spaces, or an iterable of those.
 
     Returns:
         list[str]: The coordinates with all ten positions.
@@ -165,9 +176,6 @@ def _coordinates(values: object) -> list[str]:
     Raises:
         ValueError: If no coordinate is given.
     """
-    if isinstance(values, float):
-        # Fire, or a caller, may pass 2.2 as a number.
-        values = repr(values)
     coords = list(dict.fromkeys(_coordinate(v) for v in _split(values)))
     if not coords:
         msg = "No coordinate given."

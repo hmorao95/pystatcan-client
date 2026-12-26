@@ -112,7 +112,9 @@ sc.code_set("status")
 
 Vectors may be given as `"v41690973"`, `41690973`, a comma-separated string
 or a list. Tables may be given as the product id (`18100004`) or the table
-number printed on the website (`18-10-0004-01`).
+number printed on the website (`18-10-0004-01`). Give coordinates as text:
+the number `2.10` is `2.1`, which names another series, so numbers with
+decimals are refused.
 
 A period bound covers its whole period: `start="2020"` starts on 2020-01-01,
 `end="2024-06"` ends on 2024-06-30 and `end="2024-06-15"` includes that day. A

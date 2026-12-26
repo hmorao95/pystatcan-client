@@ -689,8 +689,9 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
         Args:
             table (object): The table: ``18100004`` or ``"18-10-0004-01"``.
-            coordinates (object): One or several coordinates; several in one
-                string are separated by commas, semicolons or spaces.
+            coordinates (object): One or several coordinates, as text (the
+                number 2.10 is 2.1); several in one string are separated by
+                commas, semicolons or spaces.
 
         Returns:
             pd.DataFrame: As :meth:`series_info`; ``vector`` is missing for
@@ -942,8 +943,9 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
         Args:
             table (object): The table: ``18100004`` or ``"18-10-0004-01"``.
-            coordinates (object): One or several coordinates; several in one
-                string are separated by commas, semicolons or spaces.
+            coordinates (object): One or several coordinates, as text (the
+                number 2.10 is 2.1); several in one string are separated by
+                commas, semicolons or spaces.
             periods (int): Latest reference periods per series.
             labels (bool): Add ``title`` and ``unit`` (see :meth:`latest`).
             scale (bool): Multiply values by their scalar factor.
