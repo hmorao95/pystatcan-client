@@ -112,9 +112,18 @@ sc.code_set("status")
 
 Vectors may be given as `"v41690973"`, `41690973`, a comma-separated string
 or a list. Tables may be given as the product id (`18100004`) or the table
-number printed on the website (`18-10-0004-01`). A period bound covers its
-whole period: `start="2020"` starts on 2020-01-01, `end="2024-06"` ends on
-2024-06-30.
+number printed on the website (`18-10-0004-01`). Give coordinates as text:
+the number `2.10` is `2.1`, which names another series, so numbers with
+decimals are refused.
+
+A period bound covers its whole period: `start="2020"` starts on 2020-01-01,
+`end="2024-06"` ends on 2024-06-30 and `end="2024-06-15"` includes that day. A
+bound is a year (`2024`), a quarter (`2024-Q2`), a month (`2024-06`), a day
+(`2024-06-15`) or a date or pandas period object. Other clear spellings of a day
+(`20240615`, `2024/6/15`, `15 June 2024`) mean the same; one that can be read in
+two ways (`01/09/2025`, `26-08-01`) raises a `ValueError`. The bounds of `released` may
+also have a time (`2026-11-16T08:30`): Eastern time, unless it has a zone
+(`2026-11-16T13:30Z`, `datetime.now(UTC)`), which is then converted.
 
 `tables()` gives each table's first and last reference period (`start`,
 `end`) as dates and its `release_time` in Eastern time.
@@ -123,7 +132,7 @@ The data methods return one row per vector and reference period:
 
 | column | meaning |
 |---|---|
-| `date` | start of the reference period |
+| `date` | start of the reference period (the first year only of a period such as 2023/2024, see below) |
 | `vector`, `table`, `coordinate` | the series (`v41690973`; missing for a table without vectors), its table's product id (`18100004`) and coordinate |
 | `title` | member names joined by `;` (`Canada;All-items`) |
 | `frequency` | `Monthly`, `Quarterly`, ... |
@@ -141,6 +150,13 @@ the WDS code sets, fetched once per client. `title` and `unit` come from the
 series information (one extra request per batch of new series; pass
 `labels=False` to skip it). `tidy=True` gives the shape shared by the sibling
 wrappers: `date`, `vector`, `table`, `coordinate`, `title`, `value`, `unit`.
+
+Fiscal years, school years and multi-year periods run into another year.
+`date` holds their first year only (2023-01-01 for 2023/2024) and `frequency`
+does not say so (`Annual`), so take care when you join them with calendar
+years. No column holds the last year: the client logs a warning that names such
+series, each with its latest period. The command line shows it; in Python you
+see it once logging is set up (see "Logging").
 
 Some tables, such as those of the 2021 census (`98-10-0001-01`), have no
 vectors. Ask for their series with `latest_by_coordinate` and
@@ -162,7 +178,8 @@ factor then reads `units` (code 0), and a unit that names the factor
 
 `download_table` asks the WDS for the table's zip URL
 (`getFullTableDownloadCSV`) and downloads the zip, to memory or to a path you
-name. Nothing is cached:
+name. A file is replaced only once the whole zip has arrived, so a download
+that fails leaves an earlier copy as it was. Nothing is cached:
 
 ```python
 import io
@@ -262,8 +279,11 @@ failure) prints `Error: ...` and exits with code 1.
 
 ## Logging
 
-As a library the package only emits records on the `pystatcan` logger. The
-CLI shows warnings on stderr; raise the detail or keep a full log:
+As a library the package only emits records on the `pystatcan` logger, so
+nothing is shown until your program sets logging up. `logging.basicConfig()`
+shows the warnings; `logging.getLogger("pystatcan").setLevel(logging.ERROR)`
+hides them again. The CLI shows warnings on stderr (`--log-level ERROR` hides
+them); raise the detail or keep a full log:
 
 ```bash
 uv run statcan --log-level INFO latest v41690973

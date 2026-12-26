@@ -13,6 +13,7 @@ import pytest  # For fixtures, raises, capsys and monkeypatch
 import requests  # For the session type the fake stands in for
 
 from fakes import (
+    FakeResponse,  # For canned responses
     FakeSession,  # For the fake session
     base_routes,  # For the shared routes
     ok_answer,  # For 200 answers
@@ -80,6 +81,60 @@ def test_cli_commands(cli: FakeSession, tmp_path: Path) -> None:
 def test_cli_changed_series(cli: FakeSession) -> None:
     """This function checks that the changed-series command prints an empty list on 404."""
     assert "vector" in _run("changed-series")
+
+
+def test_cli_changed_series_on_a_release_day(cli: FakeSession) -> None:
+    """This function checks that the changed-series command prints the series of the list."""
+    series = {
+        "responseStatusCode": 0,
+        "vectorId": 41690973,
+        "productId": 18100004,
+        "coordinate": "2.2.0.0.0.0.0.0.0.0",
+        "releaseTime": "2026-11-16T08:30",
+    }
+    cli.routes["getChangedSeriesList"] = FakeResponse(
+        200, {"status": "SUCCESS", "object": [series]}
+    )
+    assert "v41690973" in _run("changed-series")
+
+
+@pytest.mark.parametrize(
+    "typed", [["2.10"], ["--coordinates", "2.10"], ["--coordinates=2.10"]]
+)
+def test_cli_coordinate_keeps_its_final_zero(
+    monkeypatch: pytest.MonkeyPatch, cli: FakeSession, typed: list[str]
+) -> None:
+    """This function checks that 2.10 typed on the command line asks for member 10, not member 1."""
+    monkeypatch.setattr("sys.argv", ["statcan", "coordinate", "18100004", *typed])
+    cli_module.cli()
+    asked = [body for _, url, body in cli.calls if url.endswith("LatestNPeriods")]
+    assert asked[0][0]["coordinate"] == "2.10.0.0.0.0.0.0.0.0"
+
+
+def test_cli_dates_are_read_like_in_python(
+    monkeypatch: pytest.MonkeyPatch,
+    cli: FakeSession,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """This function checks that 20260801 typed as an end covers that day, and an unclear date exits 1."""
+    argv = ["statcan", "data", "v41690973", "20260601", "20260801"]
+    monkeypatch.setattr("sys.argv", argv)
+    cli_module.cli()
+    assert cli.calls[0][2]["startRefPeriod"] == "2026-06-01"
+    assert cli.calls[0][2]["endReferencePeriod"] == "2026-08-01"
+    argv = ["statcan", "released", "v41690973", "2026-09-14T12:00Z", "20260930"]
+    monkeypatch.setattr("sys.argv", argv)
+    cli_module.cli()
+    (body,) = [b for _, url, b in cli.calls if url.endswith("VectorDataByRange")]
+    assert body["startDataPointReleaseDate"] == "2026-09-14T08:00"
+    assert body["endDataPointReleaseDate"] == "2026-09-30T23:59"
+    capsys.readouterr()
+    argv = ["statcan", "data", "v41690973", "2026-01", "01/09/2026"]
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit) as info:
+        cli_module.cli()
+    assert info.value.code == 1
+    assert "write a day as 2026-09-01" in capsys.readouterr().err
 
 
 def test_main_exit_code(

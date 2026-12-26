@@ -57,7 +57,15 @@ Example:
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import os  # For the rights of the folder a download is written in
 import re  # For normalising search words
+import secrets  # For the name of that folder
+import shutil  # For removing that folder
+import threading  # For counting the attempts of a request per thread
+import time  # For the wait before a download is repeated
+import zipfile  # For checking a downloaded zip
+from contextlib import closing  # For closing a streamed answer
+from dataclasses import replace  # For the retries left to a download
 from pathlib import Path  # For the output paths
 from typing import (
     TYPE_CHECKING,  # For type-only imports
@@ -70,7 +78,11 @@ from typing import (
 import pandas as pd  # For building and typing DataFrames
 from wrapkit.client import BaseClient  # For the shared HTTP client base
 from wrapkit.frames import as_polars as _to_polars  # For converting results to polars
-from wrapkit.http import RateLimit  # For the WDS request limit
+from wrapkit.http import (
+    RETRY_ERRORS,  # For the transport errors worth another try
+    RateLimit,  # For the WDS request limit
+    RetryEvent,  # For logging the retry of a download
+)
 from wrapkit.incremental import (
     read_existing,  # For reading a prior extract
     select_new,  # For picking new rows
@@ -82,6 +94,8 @@ from wrapkit.log import package_logger  # For the package logger
 from pystatcan.answers import (
     _HTTP_ERROR,  # For the HTTP error status
     _HTTP_NOT_FOUND,  # For the "not found" status
+    _SHOWN,  # For how many series a message names
+    _changed_series,  # For unpacking the changed-series list
     _check_http,  # For raising the right HTTP error
     _envelope,  # For unpacking single answers
     _json,  # For decoding JSON answers
@@ -98,6 +112,7 @@ from pystatcan.frames import (
     _place,  # For sorting series without a vector
     _points,  # For flattening data points
     _series_key,  # For naming a series, with or without a vector
+    _spanned,  # For naming series whose periods run into another year
     _tidy,  # For the tidy shape
     _vector_name,  # For spelling vectors
 )
@@ -126,6 +141,7 @@ if TYPE_CHECKING:
     # polars is an optional extra, imported lazily at runtime (as_polars).
     import polars as pl  # For the polars DataFrame type hint
     import requests  # For the session and response type hints
+    from wrapkit.http import RetryPolicy  # For the retry rules type hint
 
     from pystatcan.frames import _SeriesKey  # For the series memo's key type hint
 
@@ -238,11 +254,15 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         if not 1 <= batch_size <= VECTORS_PER_REQUEST:
             msg = f"batch_size must be between 1 and {VECTORS_PER_REQUEST}, got {batch_size!r}."
             raise ValueError(msg)
+        # Read by _retry_policy. As an option of BaseClient it would also
+        # replace the retries left that _save gives a repeated download.
+        self._max_retries = max_retries
+        # The attempt that got the last answer, per thread (see _save).
+        self._answered = threading.local()
         # BaseClient builds the throttle: WDS_LIMIT, shared under _HOST.
         super().__init__(
             timeout=timeout,
             requests_per_second=requests_per_second,
-            max_retries=max_retries,
             session=session,
         )
         if session is None:
@@ -269,6 +289,28 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     # ------------------------------------------------------------------ #
     # HTTP
     # ------------------------------------------------------------------ #
+    @override
+    def _retry_policy(self) -> RetryPolicy:
+        """
+        This method returns the retry rules: wrapkit's, with this client's ``max_retries``.
+
+        Returns:
+            RetryPolicy: The rules.
+        """
+        return replace(self.retry_policy, max_retries=self._max_retries)
+
+    @override
+    def _on_answer(self, resp: requests.Response, attempt: int) -> None:
+        """
+        This method notes which attempt got an answer, for :meth:`_save`.
+
+        Args:
+            resp (requests.Response): The answer.
+            attempt (int): The attempt, starting at 1.
+        """
+        del resp
+        self._answered.attempt = attempt
+
     @override
     def _announce(
         self,
@@ -686,8 +728,9 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
         Args:
             table (object): The table: ``18100004`` or ``"18-10-0004-01"``.
-            coordinates (object): One or several coordinates; several in one
-                string are separated by commas, semicolons or spaces.
+            coordinates (object): One or several coordinates, as text (the
+                number 2.10 is 2.1); several in one string are separated by
+                commas, semicolons or spaces.
 
         Returns:
             pd.DataFrame: As :meth:`series_info`; ``vector`` is missing for
@@ -733,6 +776,15 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
                 keys = list(dict.fromkeys(raw["series"].tolist()))
                 info = {_series_key(o): o for o in self._info_objects(keys)}
             frame = self._data_frame(raw, look, info, scale=scale)
+            if spanned := _spanned(raw):
+                more = len(spanned) - _SHOWN
+                _log.warning(
+                    "%d series with reference periods that run into another year; "
+                    "'date' holds the first year only: %s%s",
+                    len(spanned),
+                    ", ".join(spanned[:_SHOWN]),
+                    f" and {more} more" if more > 0 else "",
+                )
         if tidy:
             frame = _tidy(frame)
         return _to_polars(frame, _DIST) if as_polars else frame
@@ -863,8 +915,10 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
         Returns:
             pd.DataFrame | pl.DataFrame: One row per vector and reference
-            period: ``date`` (start of the reference period), ``vector``,
-            ``table`` (product id), ``coordinate``, ``title``, ``frequency``,
+            period: ``date`` (start of the reference period; of a fiscal,
+            school or multi-year period such as 2023/2024 the first year
+            only, and a warning is logged), ``vector``, ``table`` (product id),
+            ``coordinate``, ``title``, ``frequency``,
             ``value`` (as published unless ``scale``), ``unit``,
             ``scalar_factor``, ``scalar_factor_code``, ``decimals``,
             ``symbol`` (``p`` preliminary, ``r`` revised, else missing),
@@ -928,8 +982,9 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
         Args:
             table (object): The table: ``18100004`` or ``"18-10-0004-01"``.
-            coordinates (object): One or several coordinates; several in one
-                string are separated by commas, semicolons or spaces.
+            coordinates (object): One or several coordinates, as text (the
+                number 2.10 is 2.1); several in one string are separated by
+                commas, semicolons or spaces.
             periods (int): Latest reference periods per series.
             labels (bool): Add ``title`` and ``unit`` (see :meth:`latest`).
             scale (bool): Multiply values by their scalar factor.
@@ -1001,7 +1056,9 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         Args:
             vectors (object): One or several vectors (see :meth:`latest`).
             start (object): First reference period: ``2020``, ``2020-Q1``,
-                ``2020-01``, ``2020-01-15`` or a date.
+                ``2020-01``, ``2020-01-15`` (or ``20200115``, ``2020/1/15``) or
+                a date. A day that can be read in two ways, such as
+                ``01/09/2025``, is refused.
             end (object): Last reference period, same spellings; ``None`` for
                 today.
             labels (bool): Add ``title`` and ``unit`` (see :meth:`latest`).
@@ -1013,7 +1070,8 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             pd.DataFrame | pl.DataFrame: As :meth:`latest`.
 
         Raises:
-            ValueError: If ``end`` is before ``start``.
+            ValueError: If ``end`` is before ``start``, or either is not a
+                date or can be read in two ways.
         """
         first = _start_date(start)
         last = _today() if end is None else _end_date(end)
@@ -1079,7 +1137,9 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         vectors: every data point whose release time falls in the range,
         whatever its reference period (new periods and revisions alike).
         Release times are Eastern time; a day without a time covers the whole
-        day.
+        day, and so does a datetime or timestamp object at midnight. A time
+        with a zone (``2026-11-16T13:30Z``, ``datetime.now(UTC)``) is converted
+        to Eastern time; a time without one is Eastern time.
 
         Args:
             vectors (object): One or several vectors (see :meth:`latest`).
@@ -1096,7 +1156,8 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             pd.DataFrame | pl.DataFrame: As :meth:`latest`.
 
         Raises:
-            ValueError: If ``end`` is before ``start``.
+            ValueError: If ``end`` is before ``start``, or either is not a
+                date or can be read in two ways.
         """
         first = _release_bound(start, end=False)
         last = _release_bound(_today().isoformat() if end is None else end, end=True)
@@ -1137,7 +1198,7 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         """
         what = "series changed today"
         try:
-            objects = _objects(self._get("getChangedSeriesList", what), what)
+            objects = _changed_series(self._get("getChangedSeriesList", what), what)
         except StatCanError as exc:
             if f"HTTP {_HTTP_NOT_FOUND}" not in str(exc):
                 raise
@@ -1244,9 +1305,10 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         This method downloads a table's full CSV zip, to memory or to a file.
 
         Nothing is kept anywhere else: without ``path`` the zip's bytes are
-        returned, with ``path`` they are written there. Read the table with
-        ``pandas.read_csv(io.BytesIO(data), compression="zip")`` only after
-        opening the zip, which holds two files (``<pid>.csv`` and
+        returned, with ``path`` they are written there, once the whole zip has
+        arrived: a download that fails leaves an earlier file as it was. Read
+        the table with ``pandas.read_csv(io.BytesIO(data), compression="zip")``
+        only after opening the zip, which holds two files (``<pid>.csv`` and
         ``<pid>_MetaData.csv``); see the README.
 
         Args:
@@ -1259,20 +1321,70 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             bytes | Path: The zip's bytes, or the path written.
 
         Raises:
-            StatCanError: If the download fails.
-        """  # ruff: ignore[extraneous-docstring-exception] - raised by the _check hook
+            StatCanError: If the download fails, or what arrives for ``path``
+                is not a whole zip.
+        """
         url = self.table_csv_url(table, language)
         what = f"{_DOWNLOAD}{_product_id(table)}"
-        # _check raises the download's own error message.
-        resp = self._send("GET", url, label=what, stream=path is not None)
         if path is None:
-            return resp.content
+            # _check raises the download's own error message.
+            return self._send("GET", url, label=what).content
         out = Path(path)
-        with out.open("wb") as fh:
-            for chunk in resp.iter_content(chunk_size=1 << 20):
-                fh.write(chunk)
+        # Not tempfile's folder: on Windows it is private, and so would be the
+        # file moved out of it; and where no folder may be made, tempfile
+        # tries other names without end instead of raising.
+        folder = out.parent / f".pystatcan-{secrets.token_hex(8)}"
+        folder.mkdir(mode=0o777 if os.name == "nt" else 0o700)
+        try:
+            whole = folder / out.name
+            self._save(url, what, whole)
+            if not zipfile.is_zipfile(whole):
+                msg = f"{what}: the answer is not a whole zip file; {out} not written"
+                raise StatCanError(msg)
+            whole.replace(out)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
         _log.info("Wrote %s", out)
         return out
+
+    def _save(self, url: str, what: str, path: Path) -> None:
+        """
+        This method writes the body of a download to a file, starting again when the connection drops.
+
+        ``_send`` retries until the answer begins; a body that breaks off
+        later is retried here. Both share the client's ``max_retries``.
+
+        Args:
+            url (str): The URL of the zip.
+            what (str): What is asked, for log lines and messages.
+            path (Path): The file to write.
+
+        Raises:
+            requests.RequestException: The transport error, once the retries
+                are used up.
+        """  # ruff: ignore[extraneous-docstring-exception,undocumented-raised-exception] - RETRY_ERRORS are RequestExceptions
+        total = self._policy.max_retries
+        used = 0
+        while True:
+            self._answered.attempt = 1
+            policy = replace(self._policy, max_retries=total - used)
+            resp = self._send("GET", url, label=what, stream=True, retry_policy=policy)
+            used += self._answered.attempt
+            try:
+                with closing(resp), path.open("wb") as fh:
+                    for chunk in resp.iter_content(chunk_size=1 << 20):
+                        fh.write(chunk)
+            except RETRY_ERRORS as exc:
+                if used > total:
+                    raise
+                wait = self._policy.wait(used)
+                reason = type(exc).__name__
+                self._on_retry(
+                    RetryEvent("GET", what, wait, used + 1, total + 1, reason)
+                )
+                time.sleep(wait)
+            else:
+                return
 
     # ------------------------------------------------------------------ #
     # Export and incremental updates

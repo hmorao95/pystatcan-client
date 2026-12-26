@@ -117,6 +117,8 @@ def _points(objects: Iterable[Mapping[str, Any]]) -> pd.DataFrame:
             "table": f"{int(obj['productId']):08d}",
             "coordinate": obj.get("coordinate"),
             "ref_per": point.get("refPer"),
+            # Blank unless the period runs into another year.
+            "ref_per_end": point.get("refPer2") or None,
             "value": point.get("value"),
             "decimals": point.get("decimals"),
             "scalar_factor_code": point.get("scalarFactorCode"),
@@ -130,6 +132,38 @@ def _points(objects: Iterable[Mapping[str, Any]]) -> pd.DataFrame:
         for point in obj.get("vectorDataPoint") or []
     ]
     return pd.DataFrame(rows, columns=list(rows[0]) if rows else ["vector_id"])
+
+
+def _spanned(raw: pd.DataFrame) -> list[str]:
+    """
+    This function names the series whose reference periods run into another year.
+
+    The WDS gives the first and the last year of a fiscal, school or
+    multi-year period; the ``date`` column holds the first one only.
+
+    Args:
+        raw (pd.DataFrame): Rows from :func:`_points`.
+
+    Returns:
+        list[str]: Each such series with its latest period, for example
+        ``"v32164132 (2023/2024)"``.
+    """
+    first, last = (raw[c].astype(str).str[:4] for c in ("ref_per", "ref_per_end"))
+    rows = raw[raw["ref_per_end"].notna() & first.ne(last)]
+    latest = rows.sort_values("ref_per").drop_duplicates("series", keep="last")
+    latest = latest.sort_index()  # In the order of the answer again.
+    return [
+        f"{_vector_name(vector) or f'table {table} {coordinate}'} "
+        f"({str(start)[:4]}/{str(end)[:4]})"
+        for vector, table, coordinate, start, end in zip(
+            latest["vector_id"],
+            latest["table"],
+            latest["coordinate"],
+            latest["ref_per"],
+            latest["ref_per_end"],
+            strict=True,
+        )
+    ]
 
 
 def _empty_data() -> pd.DataFrame:

@@ -7,6 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+The faults below are in every release so far (0.1.0 to 0.3.0).
+
+### Changed
+
+- A date that can be read in two ways, such as `01/09/2025` or `26-08-01`,
+  raises a `ValueError` that names the accepted forms, in `get_data`,
+  `released`, `changed_tables`, the writers, `update_csv` and on the command
+  line. `01/09/2025` was read as 9 January and `26-08-01` as 26 August 2001. A
+  quarter written with a T (`2024-T2`) was read as February and is refused too:
+  write `2024-Q2`. An extract asked for with such a date may cover other days
+  than you meant: ask again with `YYYY-MM-DD`. A number with decimals is refused
+  as a date as well (`2024.10` was read as January).
+- A coordinate given as a number with decimals raises a `ValueError`, alone, in
+  a list or in a pandas column. The number `2.10` is `2.1`, so member 1 came
+  back instead of member 10. This also stops calls such as
+  `latest_by_coordinate(18100004, 2.2)`, which worked: write `"2.2"`, and read
+  a file of coordinates with `dtype=str`. The command line always kept the text
+  typed. Check extracts asked for with numbers: where `coordinate` reads
+  `2.1.0.0.0.0.0.0.0.0` and you meant `2.10`, fetch them again.
+- Series with fiscal years, school years or multi-year periods (2023/2024) are
+  named in a logged warning, because `date` holds the first year of the period
+  only and nothing said so. The columns are unchanged. Stored rows are right as
+  far as they go and need no new fetch: `update_csv` carries on with the file,
+  with one row per period. To find out whether a file holds such series, run
+  `statcan latest` on its vectors, which prints the warning. In Python call
+  `logging.basicConfig()` first: until logging is set up, nothing is shown.
+
+### Fixed
+
+- An end written as `20260801`, `2026/08/01`, `2026-8-1` or `1 August 2026`
+  includes that day, as `2026-08-01` always did. It stopped one day early:
+  `get_data` lost the last period when the end was its first day (for monthly
+  data, the first of a month) and `released` the releases of the last day. An
+  end written as `2Q2024` lost the whole quarter. In `released`, an end given as
+  a datetime or timestamp object at midnight now covers its day too, and a time
+  without a colon (`20260914T0830`) is no longer dropped.
+  An extract is affected if it was asked for with such an end: its last period
+  is missing. A file kept by `update_csv` gets the missing rows on the next run
+  with the same `start` and the same or a later end. Fetch again the files made
+  by `to_csv`, `to_excel`, `to_parquet` or `to_json` and the extracts from
+  `released`.
+- A pandas `Period` that is a week, or a fiscal year or quarter, covers its own
+  days. As an end a week stopped on its first day, and a fiscal year
+  (`pd.Period("2026", freq="Y-MAR")`) was read as the calendar year 2026. Fetch
+  again what you asked for with such objects.
+- `released` converts a time with a zone (`2026-09-14T12:00Z`,
+  `datetime.now(UTC)`) to Eastern time. Its clock time was sent as Eastern
+  time, so a start in UTC missed the releases of the first four or five hours,
+  and an end in UTC let in those of the four or five hours after it. Times
+  without a zone are Eastern time, as before. Fetch again what you asked for
+  with such times.
+- `changed_series` and `statcan changed-series` read the list of a day with a
+  release. They failed with "unexpected answer" whenever there was something to
+  list. No answer of such a day was at hand: the client reads the shape in the
+  user guide and the two that other public clients report of real answers.
+- `download_table` to a file writes beside it and replaces it once the whole
+  zip has arrived. A connection that dropped half way left half a zip over an
+  earlier good file, and was not tried again. It is now retried, within
+  `max_retries`, and an answer that is not a zip file raises `StatCanError`. A
+  zip that cannot be opened is such a leftover: download it again. The folder
+  must now allow new files and have room for the new zip beside the old one.
+
 ## [0.3.0] - 2026-12-24
 
 ### Changed

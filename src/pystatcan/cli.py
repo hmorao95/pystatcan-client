@@ -239,7 +239,7 @@ class _Cli:
         Args:
             vectors (str): Vectors separated by commas.
             start (str): Start of the release range (``2026-11-01`` or
-                ``2026-11-16T08:30``).
+                ``2026-11-16T08:30``, Eastern time unless it names a zone).
             end (str | None): End of the range; omit for today.
             out (str | None): Write to this file instead of printing.
             scale (bool): Multiply values by their scalar factor.

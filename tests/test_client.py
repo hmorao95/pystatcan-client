@@ -7,8 +7,12 @@ No test calls the network: a fake session serves the fixtures by WDS method.
 from __future__ import annotations  # For postponed evaluation of annotations
 
 import copy  # For changing copies of fixtures
+import datetime as dt  # For a release time with a zone
+import errno  # For the error of a refused folder
 import io  # For reading the downloaded zip
 import logging  # For the DEBUG level caplog captures
+import os  # For the operating system, and for refusing a folder
+import subprocess  # ruff: ignore[suspicious-subprocess-import] - for asking Windows for the rights of a file
 import zipfile  # For checking the downloaded zip
 from pathlib import Path  # For the download and export paths
 from typing import Any  # For untyped request bodies
@@ -26,6 +30,8 @@ from wrapkit.testing import FakeSession as WrapkitSession  # For wrapkit's fake 
 from fakes import (
     CPI,  # For the CPI vector
     LFS,  # For the LFS vector
+    ZIP_URL,  # For the URL of the zip
+    BrokenResponse,  # For a download that breaks off
     FakeResponse,  # For canned responses
     FakeSession,  # For the fake session's type
     called_methods,  # For the WDS methods called
@@ -33,6 +39,7 @@ from fakes import (
     make_client,  # For a client on a fake session
     ok_answer,  # For 200 answers
     range_client,  # For a client answering a range
+    zip_bytes,  # For the zip a download returns
     zip_routes,  # For the download routes
 )
 from pystatcan import (
@@ -490,6 +497,117 @@ def test_released() -> None:
         client.released(CPI, "2026-11-02", "2026-11-01")
 
 
+@pytest.mark.parametrize("end", ["2026-08-01", "20260801", "2026/8/1", "1 Aug 2026"])
+def test_get_data_end_is_that_day_in_every_spelling(end: str) -> None:
+    """This function checks that an end on the first of a month asks for that month's figure."""
+    client, session = range_client()
+    client.get_data(CPI, end, end)
+    params = session.calls[0][2]
+    assert params["startRefPeriod"] == "2026-08-01"
+    assert params["endReferencePeriod"] == "2026-08-01"
+
+
+def test_get_data_refuses_an_unclear_date() -> None:
+    """This function checks that a date that can be read in two ways is refused before any request."""
+    client, session = range_client()
+    with pytest.raises(ValueError, match="2026-09-01"):
+        client.get_data(CPI, "2026-01", "01/09/2026")
+    with pytest.raises(ValueError, match="2026-09-01"):
+        client.get_data(CPI, "01/09/2026")
+    assert not session.calls
+
+
+def test_released_bounds_with_a_zone_and_at_midnight() -> None:
+    """This function checks that a UTC start is sent in Eastern time and a midnight timestamp ends with its day."""
+    client, session = make_client(
+        {"getBulkVectorDataByRange": ok_answer("bulk_by_release.json")}
+    )
+    since = dt.datetime(2026, 9, 14, 12, 0, tzinfo=dt.UTC)
+    client.released(CPI, since, pd.Timestamp("2026-09-30"))
+    body = session.calls[0][2]
+    assert body["startDataPointReleaseDate"] == "2026-09-14T08:00"
+    assert body["endDataPointReleaseDate"] == "2026-09-30T23:59"
+
+
+def _spanned_payload() -> Any:
+    """This function returns the range fixture with every point's period ending a year after its start."""
+    payload = copy.deepcopy(load_fixture("ref_period_range.json"))
+    for item in payload:
+        points = item["object"]["vectorDataPoint"]
+        for year, point in enumerate(points, start=2021):
+            point.update(
+                refPer=f"{year}-01-01", refPer2=f"{year + 1}-01-01", frequencyCode=12
+            )
+    return payload
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_periods_that_span_years_are_reported(
+    caplog: pytest.LogCaptureFixture, *, tidy: bool
+) -> None:
+    """This function checks that a fiscal or school year is reported by name, and the columns stay as they were."""
+    client, _ = make_client(
+        {
+            "getDataFromVectorByReferencePeriodRange": FakeResponse(
+                200, _spanned_payload()
+            )
+        }
+    )
+    with caplog.at_level(logging.WARNING, logger="pystatcan"):
+        frame = client.get_data("v41690973, v41690914", "2021", tidy=tidy)
+    (message,) = [r.getMessage() for r in caplog.records]
+    assert "2 series" in message
+    assert "v41690973 (2023/2024)" in message
+    assert "first year only" in message
+    plain, _ = range_client()
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="pystatcan"):
+        ordinary = plain.get_data("v41690973, v41690914", "2026-06", tidy=tidy)
+    assert not caplog.records
+    assert list(frame.columns) == list(ordinary.columns)
+
+
+def test_periods_that_span_years_are_reported_ten_at_a_time(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that the message names ten series and counts the others."""
+    one = _spanned_payload()[0]
+    payload = []
+    for vector in range(1, 13):
+        item = copy.deepcopy(one)
+        item["object"]["vectorId"] = vector
+        payload.append(item)
+    client, _ = make_client(
+        {"getDataFromVectorByReferencePeriodRange": FakeResponse(200, payload)}
+    )
+    with caplog.at_level(logging.WARNING, logger="pystatcan"):
+        client.get_data(list(range(1, 13)), "2021", labels=False)
+    (message,) = [r.getMessage() for r in caplog.records]
+    assert message.startswith("12 series")
+    assert message.endswith("v10 (2023/2024) and 2 more")
+
+
+def test_update_csv_keeps_one_row_per_spanned_period(tmp_path: Path) -> None:
+    """This function checks that a stored file of fiscal years goes on: no second row for a period."""
+    path = tmp_path / "fiscal.csv"
+    payload = _spanned_payload()
+    client, _ = make_client(
+        {"getDataFromVectorByReferencePeriodRange": FakeResponse(200, payload)}
+    )
+    client.update_csv(path, "v41690973, v41690914", "2021")
+    before = path.read_bytes()
+    assert client.update_csv(path, "v41690973, v41690914", "2021").empty
+    assert path.read_bytes() == before
+    payload[0]["object"]["vectorDataPoint"][-1]["value"] = 999.9
+    client, _ = make_client(
+        {"getDataFromVectorByReferencePeriodRange": FakeResponse(200, payload)}
+    )
+    assert len(client.update_csv(path, "v41690973, v41690914", "2021")) == 1
+    stored = pd.read_csv(path)
+    assert len(stored) == 6
+    assert not stored.duplicated(["vector", "date"]).any()
+
+
 def test_empty_data() -> None:
     """This function checks that no data points give an empty frame with the columns."""
     client, _ = make_client(
@@ -662,22 +780,25 @@ def test_changed_tables_none() -> None:
 
 
 def test_changed_series() -> None:
-    """This function checks that the changed-series list parses; a 404 means none."""
-    payload = [
-        {
-            "status": "SUCCESS",
-            "object": {
-                "responseStatusCode": 0,
-                "vectorId": CPI,
-                "productId": 18100004,
-                "coordinate": "2.2.0.0.0.0.0.0.0.0",
-                "releaseTime": "2026-11-16T08:30",
-            },
-        }
-    ]
+    """
+    This function checks that the changed-series list parses; a 404 means none.
+
+    The payload is made up after the shape other public clients report of real
+    answers; ``test_answers.py`` covers the other two shapes.
+    """
+    series = {
+        "responseStatusCode": 0,
+        "vectorId": CPI,
+        "productId": 18100004,
+        "coordinate": "2.2.0.0.0.0.0.0.0.0",
+        "releaseTime": "2026-11-16T08:30",
+    }
+    payload = {"status": "SUCCESS", "object": [series, {**series, "vectorId": 0}]}
     client, _ = make_client({"getChangedSeriesList": FakeResponse(200, payload)})
     frame = client.changed_series()
     assert frame.iloc[0][["vector", "table"]].tolist() == ["v41690973", "18100004"]
+    assert frame["release_time"].eq(pd.Timestamp("2026-11-16 08:30")).all()
+    assert frame["vector"].isna().tolist() == [False, True]
     client, _ = make_client({})
     assert client.changed_series().empty
     client, _ = make_client(
@@ -724,6 +845,114 @@ def test_download_table_errors() -> None:
     client, _ = make_client(routes)
     with pytest.raises(StatCanError, match="HTTP 404"):
         client.download_table(18100004)
+
+
+def _good_zip(tmp_path: Path) -> tuple[Path, bytes]:
+    """This function writes an earlier good zip, which a failed download must leave alone."""
+    path = tmp_path / "cpi.zip"
+    path.write_bytes(zip_bytes())
+    return path, path.read_bytes()
+
+
+def test_download_to_a_file_is_repeated_when_the_connection_drops(
+    tmp_path: Path,
+    sleeps: list[float],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that a body that breaks off is asked for again, after a wait, and replaces the file whole."""
+    monkeypatch.setattr("pystatcan.client.time.sleep", sleeps.append)
+    path = tmp_path / "cpi.zip"
+    path.write_bytes(b"the earlier file")
+    broken = BrokenResponse(200, content=zip_bytes())
+    client, session = make_client(
+        zip_routes(broken, FakeResponse(200, content=zip_bytes())), max_retries=2
+    )
+    with caplog.at_level(logging.WARNING, logger="pystatcan"):
+        assert client.download_table(18100004, path) == path
+    assert path.read_bytes() == zip_bytes()
+    assert [url for _, url, _ in session.calls].count(ZIP_URL) == 2
+    assert broken.closed
+    assert any(wait > 0 for wait in sleeps)
+    assert "Retrying GET download of table 18100004" in caplog.text
+    assert [p.name for p in tmp_path.iterdir()] == ["cpi.zip"]
+
+
+@pytest.mark.parametrize("busy", [0, 1, 2])
+def test_download_to_a_file_keeps_to_the_retries_and_the_earlier_file(
+    tmp_path: Path, sleeps: list[float], monkeypatch: pytest.MonkeyPatch, busy: int
+) -> None:
+    """This function checks that busy answers and broken bodies share max_retries, and the earlier file stays."""
+    monkeypatch.setattr("pystatcan.client.time.sleep", sleeps.append)
+    path, before = _good_zip(tmp_path)
+    answers_given: list[FakeResponse] = [FakeResponse(503, {"message": "busy"})] * busy
+    client, session = make_client(
+        zip_routes(*answers_given, BrokenResponse(200, content=zip_bytes())),
+        max_retries=2,
+    )
+    with pytest.raises(requests.exceptions.ChunkedEncodingError):
+        client.download_table(18100004, path)
+    assert [url for _, url, _ in session.calls].count(ZIP_URL) == 3
+    assert path.read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["cpi.zip"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="icacls is a Windows program")
+def test_download_to_a_file_has_the_rights_of_its_folder(tmp_path: Path) -> None:
+    """This function checks that on Windows a download can be opened by whoever may open a file written directly in the folder."""
+    icacls = Path(os.environ["SYSTEMROOT"]) / "System32" / "icacls.exe"
+
+    def rights(name: str, *change: str) -> bytes:
+        """This function returns the rights of a file or folder, or changes them."""
+        done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - a fixed Windows program
+            [icacls, name, *change], cwd=tmp_path, capture_output=True, check=True
+        )
+        return done.stdout.replace(name.encode(), b"")
+
+    # pytest's own folder is private: let every user read what is put in this one.
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    rights("shared", "/grant", "*S-1-5-32-545:(OI)(CI)R")
+    (folder / "direct.zip").write_bytes(zip_bytes())
+    client, _ = make_client(zip_routes())
+    client.download_table(18100004, folder / "loaded.zip")
+    assert rights("shared/loaded.zip") == rights("shared/direct.zip")
+
+
+def test_download_to_a_file_stops_when_no_folder_may_be_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This function checks that a refused folder raises at once and leaves the earlier file."""
+    path, before = _good_zip(tmp_path)
+    asked: list[object] = []
+
+    def refuse(folder: object, *_: object) -> None:
+        """This function refuses the first folder, and fails the test on a second."""
+        asked.append(folder)
+        assert len(asked) == 1, "a refused folder was asked for again"
+        raise PermissionError(errno.EACCES, "Access is denied", str(folder))
+
+    client, _ = make_client(zip_routes())
+    monkeypatch.setattr(os, "mkdir", refuse)
+    with pytest.raises(PermissionError, match="Access is denied"):
+        client.download_table(18100004, path)
+    assert path.read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["cpi.zip"]
+
+
+@pytest.mark.parametrize(
+    "content", [b"<html>maintenance</html>", zip_bytes()[:150], b""]
+)
+def test_download_to_a_file_refuses_what_is_not_a_whole_zip(
+    tmp_path: Path, content: bytes
+) -> None:
+    """This function checks that a page or a cut zip answered with status 200 leaves the earlier file."""
+    path, before = _good_zip(tmp_path)
+    client, _ = make_client(zip_routes(FakeResponse(200, content=content)))
+    with pytest.raises(StatCanError, match="not a whole zip"):
+        client.download_table(18100004, path)
+    assert path.read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["cpi.zip"]
 
 
 @pytest.mark.parametrize(

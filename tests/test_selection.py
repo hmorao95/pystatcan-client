@@ -2,8 +2,10 @@
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+from decimal import Decimal  # For a number that keeps its final zero
 from typing import Any  # For untyped bad arguments
 
+import pandas as pd  # For a column of coordinates
 import pytest  # For parametrize and raises
 
 import pystatcan  # For the table number formatter
@@ -55,9 +57,11 @@ def test_product_id_bad(bad: object) -> None:
 
 
 def test_coordinates() -> None:
-    """This function checks that coordinates are padded to ten positions; numbers are read too."""
+    """This function checks that coordinates are padded to ten positions; a single member id may be a number."""
     assert selection._coordinates("2.2") == ["2.2.0.0.0.0.0.0.0.0"]
-    assert selection._coordinates(2.2) == ["2.2.0.0.0.0.0.0.0.0"]
+    assert selection._coordinates("2.10") == ["2.10.0.0.0.0.0.0.0.0"]
+    assert selection._coordinates(2) == ["2.0.0.0.0.0.0.0.0.0"]
+    assert selection._coordinates(Decimal("2.10")) == ["2.10.0.0.0.0.0.0.0.0"]
     assert selection._coordinates("2.2; 2.3 ,2.2") == [
         "2.2.0.0.0.0.0.0.0.0",
         "2.3.0.0.0.0.0.0.0.0",
@@ -68,6 +72,17 @@ def test_coordinates() -> None:
         selection._coordinates(".".join(["1"] * 11))
     with pytest.raises(ValueError, match="No coordinate"):
         selection._coordinates("")
+
+
+@pytest.mark.parametrize(
+    "given",
+    [2.1, [2.2, 2.10], ["2.2", 2.10], pd.Series([2.2, 2.10]), {2.10: "x"}],
+    ids=["number", "list", "mixed list", "pandas column", "dict keys"],
+)
+def test_coordinates_as_numbers_are_refused(given: object) -> None:
+    """This function checks that 2.10 as a number, which is 2.1 (another series), is refused wherever it stands."""
+    with pytest.raises(ValueError, match=r"as text, such as '2\.10'"):
+        selection._coordinates(given)
 
 
 @pytest.mark.parametrize("bad", [0, -1, True, 1.5])
