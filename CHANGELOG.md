@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+The faults below are in 0.2.0 and 0.3.0.
+
+### Changed
+
+- A date that can be read in two ways, such as `01/09/2025` or `26-08-01`,
+  raises a `ValueError` that names the accepted forms, in `get_data`,
+  `released`, `changed_tables`, the writers, `update_csv` and on the command
+  line. `01/09/2025` was read as 9 January and `26-08-01` as 26 August 2001. An
+  extract asked for with such a date may cover other days than you meant: ask
+  again with `YYYY-MM-DD`. A number with decimals is refused as a date too
+  (`2024.10` was read as January).
+### Fixed
+
+- An end written as `20260801`, `2026/08/01`, `2026-8-1` or `1 August 2026`
+  includes that day, as `2026-08-01` always did. It stopped one day early:
+  `get_data` lost the last period when the end was its first day (for monthly
+  data, the first of a month) and `released` the releases of the last day. An
+  end written as `2Q2024` lost the whole quarter. In `released`, an end given as
+  a datetime or timestamp object at midnight now covers its day too, and a time
+  without a colon (`20260914T0830`) is no longer dropped.
+  An extract is affected if it was asked for with such an end: its last period
+  is missing. A file kept by `update_csv` gets the missing rows on the next run
+  with the same `start` and the same or a later end. Fetch again the files made
+  by `to_csv`, `to_excel`, `to_parquet` or `to_json` and the extracts from
+  `released`.
+- `released` converts a time with a zone (`2026-09-14T12:00Z`,
+  `datetime.now(UTC)`) to Eastern time. Its clock time was sent as Eastern
+  time, so a start in UTC missed the releases of the first four or five hours,
+  and an end in UTC let in those of the four or five hours after it. Times
+  without a zone are Eastern time, as before. Fetch again what you asked for
+  with such times.
 ## [0.3.0] - 2026-12-24
 
 ### Changed

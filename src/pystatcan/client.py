@@ -1001,7 +1001,9 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         Args:
             vectors (object): One or several vectors (see :meth:`latest`).
             start (object): First reference period: ``2020``, ``2020-Q1``,
-                ``2020-01``, ``2020-01-15`` or a date.
+                ``2020-01``, ``2020-01-15`` (or ``20200115``, ``2020/1/15``) or
+                a date. A day that can be read in two ways, such as
+                ``01/09/2025``, is refused.
             end (object): Last reference period, same spellings; ``None`` for
                 today.
             labels (bool): Add ``title`` and ``unit`` (see :meth:`latest`).
@@ -1013,7 +1015,8 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             pd.DataFrame | pl.DataFrame: As :meth:`latest`.
 
         Raises:
-            ValueError: If ``end`` is before ``start``.
+            ValueError: If ``end`` is before ``start``, or either is not a
+                date or can be read in two ways.
         """
         first = _start_date(start)
         last = _today() if end is None else _end_date(end)
@@ -1079,7 +1082,9 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         vectors: every data point whose release time falls in the range,
         whatever its reference period (new periods and revisions alike).
         Release times are Eastern time; a day without a time covers the whole
-        day.
+        day, and so does a datetime or timestamp object at midnight. A time
+        with a zone (``2026-11-16T13:30Z``, ``datetime.now(UTC)``) is converted
+        to Eastern time; a time without one is Eastern time.
 
         Args:
             vectors (object): One or several vectors (see :meth:`latest`).
@@ -1096,7 +1101,8 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             pd.DataFrame | pl.DataFrame: As :meth:`latest`.
 
         Raises:
-            ValueError: If ``end`` is before ``start``.
+            ValueError: If ``end`` is before ``start``, or either is not a
+                date or can be read in two ways.
         """
         first = _release_bound(start, end=False)
         last = _release_bound(_today().isoformat() if end is None else end, end=True)

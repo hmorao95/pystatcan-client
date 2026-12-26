@@ -112,9 +112,16 @@ sc.code_set("status")
 
 Vectors may be given as `"v41690973"`, `41690973`, a comma-separated string
 or a list. Tables may be given as the product id (`18100004`) or the table
-number printed on the website (`18-10-0004-01`). A period bound covers its
-whole period: `start="2020"` starts on 2020-01-01, `end="2024-06"` ends on
-2024-06-30.
+number printed on the website (`18-10-0004-01`).
+
+A period bound covers its whole period: `start="2020"` starts on 2020-01-01,
+`end="2024-06"` ends on 2024-06-30 and `end="2024-06-15"` includes that day. A
+bound is a year (`2024`), a quarter (`2024-Q2`), a month (`2024-06`), a day
+(`2024-06-15`) or a date object. Other clear spellings of a day (`20240615`,
+`2024/6/15`, `15 June 2024`) mean the same; one that can be read in two ways
+(`01/09/2025`, `26-08-01`) raises a `ValueError`. The bounds of `released` may
+also have a time (`2026-11-16T08:30`): Eastern time, unless it has a zone
+(`2026-11-16T13:30Z`, `datetime.now(UTC)`), which is then converted.
 
 `tables()` gives each table's first and last reference period (`start`,
 `end`) as dates and its `release_time` in Eastern time.

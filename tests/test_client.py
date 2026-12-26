@@ -7,6 +7,7 @@ No test calls the network: a fake session serves the fixtures by WDS method.
 from __future__ import annotations  # For postponed evaluation of annotations
 
 import copy  # For changing copies of fixtures
+import datetime as dt  # For a release time with a zone
 import io  # For reading the downloaded zip
 import logging  # For the DEBUG level caplog captures
 import zipfile  # For checking the downloaded zip
@@ -488,6 +489,38 @@ def test_released() -> None:
     client.released(CPI, "2026-11-01")
     with pytest.raises(ValueError, match="before start"):
         client.released(CPI, "2026-11-02", "2026-11-01")
+
+
+@pytest.mark.parametrize("end", ["2026-08-01", "20260801", "2026/8/1", "1 Aug 2026"])
+def test_get_data_end_is_that_day_in_every_spelling(end: str) -> None:
+    """This function checks that an end on the first of a month asks for that month's figure."""
+    client, session = range_client()
+    client.get_data(CPI, end, end)
+    params = session.calls[0][2]
+    assert params["startRefPeriod"] == "2026-08-01"
+    assert params["endReferencePeriod"] == "2026-08-01"
+
+
+def test_get_data_refuses_an_unclear_date() -> None:
+    """This function checks that a date that can be read in two ways is refused before any request."""
+    client, session = range_client()
+    with pytest.raises(ValueError, match="2026-09-01"):
+        client.get_data(CPI, "2026-01", "01/09/2026")
+    with pytest.raises(ValueError, match="2026-09-01"):
+        client.get_data(CPI, "01/09/2026")
+    assert not session.calls
+
+
+def test_released_bounds_with_a_zone_and_at_midnight() -> None:
+    """This function checks that a UTC start is sent in Eastern time and a midnight timestamp ends with its day."""
+    client, session = make_client(
+        {"getBulkVectorDataByRange": ok_answer("bulk_by_release.json")}
+    )
+    since = dt.datetime(2026, 9, 14, 12, 0, tzinfo=dt.UTC)
+    client.released(CPI, since, pd.Timestamp("2026-09-30"))
+    body = session.calls[0][2]
+    assert body["startDataPointReleaseDate"] == "2026-09-14T08:00"
+    assert body["endDataPointReleaseDate"] == "2026-09-30T23:59"
 
 
 def test_empty_data() -> None:

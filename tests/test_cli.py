@@ -82,6 +82,32 @@ def test_cli_changed_series(cli: FakeSession) -> None:
     assert "vector" in _run("changed-series")
 
 
+def test_cli_dates_are_read_like_in_python(
+    monkeypatch: pytest.MonkeyPatch,
+    cli: FakeSession,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """This function checks that 20260801 typed as an end covers that day, and an unclear date exits 1."""
+    argv = ["statcan", "data", "v41690973", "20260601", "20260801"]
+    monkeypatch.setattr("sys.argv", argv)
+    cli_module.cli()
+    assert cli.calls[0][2]["startRefPeriod"] == "2026-06-01"
+    assert cli.calls[0][2]["endReferencePeriod"] == "2026-08-01"
+    argv = ["statcan", "released", "v41690973", "2026-09-14T12:00Z", "20260930"]
+    monkeypatch.setattr("sys.argv", argv)
+    cli_module.cli()
+    (body,) = [b for _, url, b in cli.calls if url.endswith("VectorDataByRange")]
+    assert body["startDataPointReleaseDate"] == "2026-09-14T08:00"
+    assert body["endDataPointReleaseDate"] == "2026-09-30T23:59"
+    capsys.readouterr()
+    argv = ["statcan", "data", "v41690973", "2026-01", "01/09/2026"]
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit) as info:
+        cli_module.cli()
+    assert info.value.code == 1
+    assert "write a day as 2026-09-01" in capsys.readouterr().err
+
+
 def test_main_exit_code(
     monkeypatch: pytest.MonkeyPatch,
     cli: FakeSession,
