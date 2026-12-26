@@ -130,7 +130,7 @@ The data methods return one row per vector and reference period:
 
 | column | meaning |
 |---|---|
-| `date` | start of the reference period |
+| `date` | start of the reference period (the first year only of a period such as 2023/2024, see below) |
 | `vector`, `table`, `coordinate` | the series (`v41690973`; missing for a table without vectors), its table's product id (`18100004`) and coordinate |
 | `title` | member names joined by `;` (`Canada;All-items`) |
 | `frequency` | `Monthly`, `Quarterly`, ... |
@@ -148,6 +148,12 @@ the WDS code sets, fetched once per client. `title` and `unit` come from the
 series information (one extra request per batch of new series; pass
 `labels=False` to skip it). `tidy=True` gives the shape shared by the sibling
 wrappers: `date`, `vector`, `table`, `coordinate`, `title`, `value`, `unit`.
+
+Fiscal years, school years and multi-year periods run into another year.
+`date` holds their first year only (2023-01-01 for 2023/2024) and `frequency`
+does not say so (`Annual`), so take care when you join them with calendar
+years. No column holds the last year: the client logs a warning that names such
+series, each with its latest period (see "Logging"; the command line shows it).
 
 Some tables, such as those of the 2021 census (`98-10-0001-01`), have no
 vectors. Ask for their series with `latest_by_coordinate` and

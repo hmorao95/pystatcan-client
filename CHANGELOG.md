@@ -18,6 +18,13 @@ The faults below are in 0.2.0 and 0.3.0.
   extract asked for with such a date may cover other days than you meant: ask
   again with `YYYY-MM-DD`. A number with decimals is refused as a date too
   (`2024.10` was read as January).
+- Series with fiscal years, school years or multi-year periods (2023/2024) are
+  named in a logged warning, because `date` holds the first year of the period
+  only and nothing said so. The columns are unchanged. Stored rows are right as
+  far as they go and need no new fetch: `update_csv` carries on with the file,
+  with one row per period. To find out whether a file holds such series, run
+  `update_csv` or `latest` on its vectors and read the warnings.
+
 ### Fixed
 
 - An end written as `20260801`, `2026/08/01`, `2026-8-1` or `1 August 2026`

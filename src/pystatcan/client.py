@@ -82,6 +82,7 @@ from wrapkit.log import package_logger  # For the package logger
 from pystatcan.answers import (
     _HTTP_ERROR,  # For the HTTP error status
     _HTTP_NOT_FOUND,  # For the "not found" status
+    _SHOWN,  # For how many series a message names
     _changed_series,  # For unpacking the changed-series list
     _check_http,  # For raising the right HTTP error
     _envelope,  # For unpacking single answers
@@ -99,6 +100,7 @@ from pystatcan.frames import (
     _place,  # For sorting series without a vector
     _points,  # For flattening data points
     _series_key,  # For naming a series, with or without a vector
+    _spanned,  # For naming series whose periods run into another year
     _tidy,  # For the tidy shape
     _vector_name,  # For spelling vectors
 )
@@ -734,6 +736,15 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
                 keys = list(dict.fromkeys(raw["series"].tolist()))
                 info = {_series_key(o): o for o in self._info_objects(keys)}
             frame = self._data_frame(raw, look, info, scale=scale)
+            if spanned := _spanned(raw):
+                more = len(spanned) - _SHOWN
+                _log.warning(
+                    "%d series with reference periods that run into another year; "
+                    "'date' holds the first year only: %s%s",
+                    len(spanned),
+                    ", ".join(spanned[:_SHOWN]),
+                    f" and {more} more" if more > 0 else "",
+                )
         if tidy:
             frame = _tidy(frame)
         return _to_polars(frame, _DIST) if as_polars else frame
@@ -864,8 +875,10 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
 
         Returns:
             pd.DataFrame | pl.DataFrame: One row per vector and reference
-            period: ``date`` (start of the reference period), ``vector``,
-            ``table`` (product id), ``coordinate``, ``title``, ``frequency``,
+            period: ``date`` (start of the reference period; of a fiscal,
+            school or multi-year period such as 2023/2024 the first year
+            only, and a warning is logged), ``vector``, ``table`` (product id),
+            ``coordinate``, ``title``, ``frequency``,
             ``value`` (as published unless ``scale``), ``unit``,
             ``scalar_factor``, ``scalar_factor_code``, ``decimals``,
             ``symbol`` (``p`` preliminary, ``r`` revised, else missing),

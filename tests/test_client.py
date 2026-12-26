@@ -523,6 +523,85 @@ def test_released_bounds_with_a_zone_and_at_midnight() -> None:
     assert body["endDataPointReleaseDate"] == "2026-09-30T23:59"
 
 
+def _spanned_payload() -> Any:
+    """This function returns the range fixture with every point's period ending a year after its start."""
+    payload = copy.deepcopy(load_fixture("ref_period_range.json"))
+    for item in payload:
+        points = item["object"]["vectorDataPoint"]
+        for year, point in enumerate(points, start=2021):
+            point.update(
+                refPer=f"{year}-01-01", refPer2=f"{year + 1}-01-01", frequencyCode=12
+            )
+    return payload
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_periods_that_span_years_are_reported(
+    caplog: pytest.LogCaptureFixture, *, tidy: bool
+) -> None:
+    """This function checks that a fiscal or school year is reported by name, and the columns stay as they were."""
+    client, _ = make_client(
+        {
+            "getDataFromVectorByReferencePeriodRange": FakeResponse(
+                200, _spanned_payload()
+            )
+        }
+    )
+    with caplog.at_level(logging.WARNING, logger="pystatcan"):
+        frame = client.get_data("v41690973, v41690914", "2021", tidy=tidy)
+    (message,) = [r.getMessage() for r in caplog.records]
+    assert "2 series" in message
+    assert "v41690973 (2023/2024)" in message
+    assert "first year only" in message
+    plain, _ = range_client()
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="pystatcan"):
+        ordinary = plain.get_data("v41690973, v41690914", "2026-06", tidy=tidy)
+    assert not caplog.records
+    assert list(frame.columns) == list(ordinary.columns)
+
+
+def test_periods_that_span_years_are_reported_ten_at_a_time(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that the message names ten series and counts the others."""
+    one = _spanned_payload()[0]
+    payload = []
+    for vector in range(1, 13):
+        item = copy.deepcopy(one)
+        item["object"]["vectorId"] = vector
+        payload.append(item)
+    client, _ = make_client(
+        {"getDataFromVectorByReferencePeriodRange": FakeResponse(200, payload)}
+    )
+    with caplog.at_level(logging.WARNING, logger="pystatcan"):
+        client.get_data(list(range(1, 13)), "2021", labels=False)
+    (message,) = [r.getMessage() for r in caplog.records]
+    assert message.startswith("12 series")
+    assert message.endswith("v10 (2023/2024) and 2 more")
+
+
+def test_update_csv_keeps_one_row_per_spanned_period(tmp_path: Path) -> None:
+    """This function checks that a stored file of fiscal years goes on: no second row for a period."""
+    path = tmp_path / "fiscal.csv"
+    payload = _spanned_payload()
+    client, _ = make_client(
+        {"getDataFromVectorByReferencePeriodRange": FakeResponse(200, payload)}
+    )
+    client.update_csv(path, "v41690973, v41690914", "2021")
+    before = path.read_bytes()
+    assert client.update_csv(path, "v41690973, v41690914", "2021").empty
+    assert path.read_bytes() == before
+    payload[0]["object"]["vectorDataPoint"][-1]["value"] = 999.9
+    client, _ = make_client(
+        {"getDataFromVectorByReferencePeriodRange": FakeResponse(200, payload)}
+    )
+    assert len(client.update_csv(path, "v41690973, v41690914", "2021")) == 1
+    stored = pd.read_csv(path)
+    assert len(stored) == 6
+    assert not stored.duplicated(["vector", "date"]).any()
+
+
 def test_empty_data() -> None:
     """This function checks that no data points give an empty frame with the columns."""
     client, _ = make_client(
