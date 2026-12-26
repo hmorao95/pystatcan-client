@@ -56,6 +56,12 @@ The faults below are in 0.2.0 and 0.3.0.
   release. They failed with "unexpected answer" whenever there was something to
   list. No answer of such a day was at hand: the client reads the shape in the
   user guide and the two that other public clients report of real answers.
+- `download_table` to a file writes beside it and replaces it once the whole
+  zip has arrived. A connection that dropped half way left half a zip over an
+  earlier good file, and was not tried again. It is now retried, within
+  `max_retries`, and an answer that is not a zip file raises `StatCanError`. A
+  zip that cannot be opened is such a leftover: download it again.
+
 ## [0.3.0] - 2026-12-24
 
 ### Changed

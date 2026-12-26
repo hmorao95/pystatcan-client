@@ -58,6 +58,12 @@ Example:
 from __future__ import annotations  # For postponed evaluation of annotations
 
 import re  # For normalising search words
+import tempfile  # For the folder a download is written in
+import threading  # For counting the attempts of a request per thread
+import time  # For the wait before a download is repeated
+import zipfile  # For checking a downloaded zip
+from contextlib import closing  # For closing a streamed answer
+from dataclasses import replace  # For the retries left to a download
 from pathlib import Path  # For the output paths
 from typing import (
     TYPE_CHECKING,  # For type-only imports
@@ -70,7 +76,11 @@ from typing import (
 import pandas as pd  # For building and typing DataFrames
 from wrapkit.client import BaseClient  # For the shared HTTP client base
 from wrapkit.frames import as_polars as _to_polars  # For converting results to polars
-from wrapkit.http import RateLimit  # For the WDS request limit
+from wrapkit.http import (
+    RETRY_ERRORS,  # For the transport errors worth another try
+    RateLimit,  # For the WDS request limit
+    RetryEvent,  # For logging the retry of a download
+)
 from wrapkit.incremental import (
     read_existing,  # For reading a prior extract
     select_new,  # For picking new rows
@@ -129,6 +139,7 @@ if TYPE_CHECKING:
     # polars is an optional extra, imported lazily at runtime (as_polars).
     import polars as pl  # For the polars DataFrame type hint
     import requests  # For the session and response type hints
+    from wrapkit.http import RetryPolicy  # For the retry rules type hint
 
     from pystatcan.frames import _SeriesKey  # For the series memo's key type hint
 
@@ -241,11 +252,15 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         if not 1 <= batch_size <= VECTORS_PER_REQUEST:
             msg = f"batch_size must be between 1 and {VECTORS_PER_REQUEST}, got {batch_size!r}."
             raise ValueError(msg)
+        # Read by _retry_policy. As an option of BaseClient it would also
+        # replace the retries left that _save gives a repeated download.
+        self._max_retries = max_retries
+        # The attempt that got the last answer, per thread (see _save).
+        self._answered = threading.local()
         # BaseClient builds the throttle: WDS_LIMIT, shared under _HOST.
         super().__init__(
             timeout=timeout,
             requests_per_second=requests_per_second,
-            max_retries=max_retries,
             session=session,
         )
         if session is None:
@@ -272,6 +287,28 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
     # ------------------------------------------------------------------ #
     # HTTP
     # ------------------------------------------------------------------ #
+    @override
+    def _retry_policy(self) -> RetryPolicy:
+        """
+        This method returns the retry rules: wrapkit's, with this client's ``max_retries``.
+
+        Returns:
+            RetryPolicy: The rules.
+        """
+        return replace(self.retry_policy, max_retries=self._max_retries)
+
+    @override
+    def _on_answer(self, resp: requests.Response, attempt: int) -> None:
+        """
+        This method notes which attempt got an answer, for :meth:`_save`.
+
+        Args:
+            resp (requests.Response): The answer.
+            attempt (int): The attempt, starting at 1.
+        """
+        del resp
+        self._answered.attempt = attempt
+
     @override
     def _announce(
         self,
@@ -1266,9 +1303,10 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
         This method downloads a table's full CSV zip, to memory or to a file.
 
         Nothing is kept anywhere else: without ``path`` the zip's bytes are
-        returned, with ``path`` they are written there. Read the table with
-        ``pandas.read_csv(io.BytesIO(data), compression="zip")`` only after
-        opening the zip, which holds two files (``<pid>.csv`` and
+        returned, with ``path`` they are written there, once the whole zip has
+        arrived: a download that fails leaves an earlier file as it was. Read
+        the table with ``pandas.read_csv(io.BytesIO(data), compression="zip")``
+        only after opening the zip, which holds two files (``<pid>.csv`` and
         ``<pid>_MetaData.csv``); see the README.
 
         Args:
@@ -1281,20 +1319,63 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             bytes | Path: The zip's bytes, or the path written.
 
         Raises:
-            StatCanError: If the download fails.
-        """  # ruff: ignore[extraneous-docstring-exception] - raised by the _check hook
+            StatCanError: If the download fails, or what arrives for ``path``
+                is not a whole zip.
+        """
         url = self.table_csv_url(table, language)
         what = f"{_DOWNLOAD}{_product_id(table)}"
-        # _check raises the download's own error message.
-        resp = self._send("GET", url, label=what, stream=path is not None)
         if path is None:
-            return resp.content
+            # _check raises the download's own error message.
+            return self._send("GET", url, label=what).content
         out = Path(path)
-        with out.open("wb") as fh:
-            for chunk in resp.iter_content(chunk_size=1 << 20):
-                fh.write(chunk)
+        with tempfile.TemporaryDirectory(prefix=".pystatcan-", dir=out.parent) as tmp:
+            whole = Path(tmp) / out.name
+            self._save(url, what, whole)
+            if not zipfile.is_zipfile(whole):
+                msg = f"{what}: the answer is not a whole zip file; {out} not written"
+                raise StatCanError(msg)
+            whole.replace(out)
         _log.info("Wrote %s", out)
         return out
+
+    def _save(self, url: str, what: str, path: Path) -> None:
+        """
+        This method writes the body of a download to a file, starting again when the connection drops.
+
+        ``_send`` retries until the answer begins; a body that breaks off
+        later is retried here. Both share the client's ``max_retries``.
+
+        Args:
+            url (str): The URL of the zip.
+            what (str): What is asked, for log lines and messages.
+            path (Path): The file to write.
+
+        Raises:
+            requests.RequestException: The transport error, once the retries
+                are used up.
+        """  # ruff: ignore[extraneous-docstring-exception,undocumented-raised-exception] - RETRY_ERRORS are RequestExceptions
+        total = self._policy.max_retries
+        used = 0
+        while True:
+            self._answered.attempt = 1
+            policy = replace(self._policy, max_retries=total - used)
+            resp = self._send("GET", url, label=what, stream=True, retry_policy=policy)
+            used += self._answered.attempt
+            try:
+                with closing(resp), path.open("wb") as fh:
+                    for chunk in resp.iter_content(chunk_size=1 << 20):
+                        fh.write(chunk)
+            except RETRY_ERRORS as exc:
+                if used > total:
+                    raise
+                wait = self._policy.wait(used)
+                reason = type(exc).__name__
+                self._on_retry(
+                    RetryEvent("GET", what, wait, used + 1, total + 1, reason)
+                )
+                time.sleep(wait)
+            else:
+                return
 
     # ------------------------------------------------------------------ #
     # Export and incremental updates

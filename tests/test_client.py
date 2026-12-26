@@ -27,6 +27,8 @@ from wrapkit.testing import FakeSession as WrapkitSession  # For wrapkit's fake 
 from fakes import (
     CPI,  # For the CPI vector
     LFS,  # For the LFS vector
+    ZIP_URL,  # For the URL of the zip
+    BrokenResponse,  # For a download that breaks off
     FakeResponse,  # For canned responses
     FakeSession,  # For the fake session's type
     called_methods,  # For the WDS methods called
@@ -34,6 +36,7 @@ from fakes import (
     make_client,  # For a client on a fake session
     ok_answer,  # For 200 answers
     range_client,  # For a client answering a range
+    zip_bytes,  # For the zip a download returns
     zip_routes,  # For the download routes
 )
 from pystatcan import (
@@ -839,6 +842,71 @@ def test_download_table_errors() -> None:
     client, _ = make_client(routes)
     with pytest.raises(StatCanError, match="HTTP 404"):
         client.download_table(18100004)
+
+
+def _good_zip(tmp_path: Path) -> tuple[Path, bytes]:
+    """This function writes an earlier good zip, which a failed download must leave alone."""
+    path = tmp_path / "cpi.zip"
+    path.write_bytes(zip_bytes())
+    return path, path.read_bytes()
+
+
+def test_download_to_a_file_is_repeated_when_the_connection_drops(
+    tmp_path: Path,
+    sleeps: list[float],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that a body that breaks off is asked for again, after a wait, and replaces the file whole."""
+    monkeypatch.setattr("pystatcan.client.time.sleep", sleeps.append)
+    path = tmp_path / "cpi.zip"
+    path.write_bytes(b"the earlier file")
+    broken = BrokenResponse(200, content=zip_bytes())
+    client, session = make_client(
+        zip_routes(broken, FakeResponse(200, content=zip_bytes())), max_retries=2
+    )
+    with caplog.at_level(logging.WARNING, logger="pystatcan"):
+        assert client.download_table(18100004, path) == path
+    assert path.read_bytes() == zip_bytes()
+    assert [url for _, url, _ in session.calls].count(ZIP_URL) == 2
+    assert broken.closed
+    assert any(wait > 0 for wait in sleeps)
+    assert "Retrying GET download of table 18100004" in caplog.text
+    assert [p.name for p in tmp_path.iterdir()] == ["cpi.zip"]
+
+
+@pytest.mark.parametrize("busy", [0, 1, 2])
+def test_download_to_a_file_keeps_to_the_retries_and_the_earlier_file(
+    tmp_path: Path, sleeps: list[float], monkeypatch: pytest.MonkeyPatch, busy: int
+) -> None:
+    """This function checks that busy answers and broken bodies share max_retries, and the earlier file stays."""
+    monkeypatch.setattr("pystatcan.client.time.sleep", sleeps.append)
+    path, before = _good_zip(tmp_path)
+    answers_given: list[FakeResponse] = [FakeResponse(503, {"message": "busy"})] * busy
+    client, session = make_client(
+        zip_routes(*answers_given, BrokenResponse(200, content=zip_bytes())),
+        max_retries=2,
+    )
+    with pytest.raises(requests.exceptions.ChunkedEncodingError):
+        client.download_table(18100004, path)
+    assert [url for _, url, _ in session.calls].count(ZIP_URL) == 3
+    assert path.read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["cpi.zip"]
+
+
+@pytest.mark.parametrize(
+    "content", [b"<html>maintenance</html>", zip_bytes()[:150], b""]
+)
+def test_download_to_a_file_refuses_what_is_not_a_whole_zip(
+    tmp_path: Path, content: bytes
+) -> None:
+    """This function checks that a page or a cut zip answered with status 200 leaves the earlier file."""
+    path, before = _good_zip(tmp_path)
+    client, _ = make_client(zip_routes(FakeResponse(200, content=content)))
+    with pytest.raises(StatCanError, match="not a whole zip"):
+        client.download_table(18100004, path)
+    assert path.read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["cpi.zip"]
 
 
 @pytest.mark.parametrize(

@@ -10,8 +10,13 @@ from __future__ import annotations  # For postponed evaluation of annotations
 import io  # For building zip files in memory
 import json  # For reading fixtures and decoding request bodies
 import zipfile  # For the zip file a download returns
+from collections.abc import Iterator  # For the chunks of a body
 from pathlib import Path  # For the fixtures folder path
-from typing import Any, cast  # For untyped JSON values and typing the fake session
+from typing import (
+    Any,  # For untyped JSON values
+    cast,  # For typing the fake session
+    override,  # For marking what the broken answer changes
+)
 
 import requests  # For the session type the fake stands in for
 
@@ -50,17 +55,31 @@ class FakeResponse:
         self.content = content
         self.text = content.decode("utf-8", errors="replace")
         self.headers = headers or {}
+        self.closed = False
+
+    def close(self) -> None:
+        """This method notes that the answer was closed."""
+        self.closed = True
 
     def json(self) -> Any:
         """This method decodes the body."""
         return json.loads(self.content)
 
-    def iter_content(self, chunk_size: int = 1) -> list[bytes]:
+    def iter_content(self, chunk_size: int = 1) -> Iterator[bytes]:
         """This method yields the body in chunks."""
-        return [
-            self.content[i : i + chunk_size]
-            for i in range(0, len(self.content), chunk_size)
-        ]
+        for i in range(0, len(self.content), chunk_size):
+            yield self.content[i : i + chunk_size]
+
+
+class BrokenResponse(FakeResponse):
+    """This class is an answer whose connection drops half way through the body."""
+
+    @override
+    def iter_content(self, chunk_size: int = 1) -> Iterator[bytes]:
+        """This method yields the first half of the body, then raises as requests does."""
+        yield self.content[: len(self.content) // 2]
+        msg = "Connection broken: IncompleteRead"
+        raise requests.exceptions.ChunkedEncodingError(msg)
 
 
 class FakeSession:
@@ -151,13 +170,14 @@ def zip_bytes() -> bytes:
     return buffer.getvalue()
 
 
-def zip_routes() -> dict[str, Any]:
-    """This function returns the URL answer and the zip itself."""
+ZIP_URL = "https://www150.statcan.gc.ca/n1/tbl/csv/18100004-eng.zip"
+
+
+def zip_routes(*answers: FakeResponse) -> dict[str, Any]:
+    """This function returns the URL answer and the zip itself, or the given answers in turn."""
     return {
         "getFullTableDownloadCSV": ok_answer("full_table_csv.json"),
-        "https://www150.statcan.gc.ca/n1/tbl/csv/18100004-eng.zip": FakeResponse(
-            200, content=zip_bytes()
-        ),
+        ZIP_URL: list(answers) or FakeResponse(200, content=zip_bytes()),
     }
 
 

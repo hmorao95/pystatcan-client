@@ -177,7 +177,8 @@ factor then reads `units` (code 0), and a unit that names the factor
 
 `download_table` asks the WDS for the table's zip URL
 (`getFullTableDownloadCSV`) and downloads the zip, to memory or to a path you
-name. Nothing is cached:
+name. A file is replaced only once the whole zip has arrived, so a download
+that fails leaves an earlier copy as it was. Nothing is cached:
 
 ```python
 import io
