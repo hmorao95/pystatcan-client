@@ -31,7 +31,8 @@ The faults below are in every release so far (0.1.0 to 0.3.0).
   only and nothing said so. The columns are unchanged. Stored rows are right as
   far as they go and need no new fetch: `update_csv` carries on with the file,
   with one row per period. To find out whether a file holds such series, run
-  `update_csv` or `latest` on its vectors and read the warnings.
+  `statcan latest` on its vectors, which prints the warning. In Python call
+  `logging.basicConfig()` first: until logging is set up, nothing is shown.
 
 ### Fixed
 
@@ -47,11 +48,11 @@ The faults below are in every release so far (0.1.0 to 0.3.0).
   with the same `start` and the same or a later end. Fetch again the files made
   by `to_csv`, `to_excel`, `to_parquet` or `to_json` and the extracts from
   `released`.
-- `released` converts a time with a zone (`2026-09-14T12:00Z`,
 - A pandas `Period` that is a week, or a fiscal year or quarter, covers its own
   days. As an end a week stopped on its first day, and a fiscal year
   (`pd.Period("2026", freq="Y-MAR")`) was read as the calendar year 2026. Fetch
   again what you asked for with such objects.
+- `released` converts a time with a zone (`2026-09-14T12:00Z`,
   `datetime.now(UTC)`) to Eastern time. Its clock time was sent as Eastern
   time, so a start in UTC missed the releases of the first four or five hours,
   and an end in UTC let in those of the four or five hours after it. Times

@@ -155,7 +155,8 @@ Fiscal years, school years and multi-year periods run into another year.
 `date` holds their first year only (2023-01-01 for 2023/2024) and `frequency`
 does not say so (`Annual`), so take care when you join them with calendar
 years. No column holds the last year: the client logs a warning that names such
-series, each with its latest period (see "Logging"; the command line shows it).
+series, each with its latest period. The command line shows it; in Python you
+see it once logging is set up (see "Logging").
 
 Some tables, such as those of the 2021 census (`98-10-0001-01`), have no
 vectors. Ask for their series with `latest_by_coordinate` and
@@ -278,8 +279,11 @@ failure) prints `Error: ...` and exits with code 1.
 
 ## Logging
 
-As a library the package only emits records on the `pystatcan` logger. The
-CLI shows warnings on stderr; raise the detail or keep a full log:
+As a library the package only emits records on the `pystatcan` logger, so
+nothing is shown until your program sets logging up. `logging.basicConfig()`
+shows the warnings; `logging.getLogger("pystatcan").setLevel(logging.ERROR)`
+hides them again. The CLI shows warnings on stderr (`--log-level ERROR` hides
+them); raise the detail or keep a full log:
 
 ```bash
 uv run statcan --log-level INFO latest v41690973

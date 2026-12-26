@@ -148,19 +148,19 @@ def _spanned(raw: pd.DataFrame) -> list[str]:
         list[str]: Each such series with its latest period, for example
         ``"v32164132 (2023/2024)"``.
     """
-    ends = raw["ref_per_end"]
-    rows = raw[ends.notna() & ends.ne(raw["ref_per"])]
-    last = rows.sort_values("ref_per").drop_duplicates("series", keep="last")
-    last = last.sort_index()  # In the order of the answer again.
+    first, last = (raw[c].astype(str).str[:4] for c in ("ref_per", "ref_per_end"))
+    rows = raw[raw["ref_per_end"].notna() & first.ne(last)]
+    latest = rows.sort_values("ref_per").drop_duplicates("series", keep="last")
+    latest = latest.sort_index()  # In the order of the answer again.
     return [
         f"{_vector_name(vector) or f'table {table} {coordinate}'} "
         f"({str(start)[:4]}/{str(end)[:4]})"
         for vector, table, coordinate, start, end in zip(
-            last["vector_id"],
-            last["table"],
-            last["coordinate"],
-            last["ref_per"],
-            last["ref_per_end"],
+            latest["vector_id"],
+            latest["table"],
+            latest["coordinate"],
+            latest["ref_per"],
+            latest["ref_per_end"],
             strict=True,
         )
     ]
