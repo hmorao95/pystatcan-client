@@ -57,8 +57,10 @@ Example:
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import os  # For the rights of the folder a download is written in
 import re  # For normalising search words
-import tempfile  # For the folder a download is written in
+import secrets  # For the name of that folder
+import shutil  # For removing that folder
 import threading  # For counting the attempts of a request per thread
 import time  # For the wait before a download is repeated
 import zipfile  # For checking a downloaded zip
@@ -1328,13 +1330,20 @@ class StatCan(BaseClient):  # ruff: ignore[too-many-public-methods] - one method
             # _check raises the download's own error message.
             return self._send("GET", url, label=what).content
         out = Path(path)
-        with tempfile.TemporaryDirectory(prefix=".pystatcan-", dir=out.parent) as tmp:
-            whole = Path(tmp) / out.name
+        # Not tempfile's folder: on Windows it is private, and so would be the
+        # file moved out of it; and where no folder may be made, tempfile
+        # tries other names without end instead of raising.
+        folder = out.parent / f".pystatcan-{secrets.token_hex(8)}"
+        folder.mkdir(mode=0o777 if os.name == "nt" else 0o700)
+        try:
+            whole = folder / out.name
             self._save(url, what, whole)
             if not zipfile.is_zipfile(whole):
                 msg = f"{what}: the answer is not a whole zip file; {out} not written"
                 raise StatCanError(msg)
             whole.replace(out)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
         _log.info("Wrote %s", out)
         return out
 

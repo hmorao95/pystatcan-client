@@ -60,7 +60,8 @@ The faults below are in every release so far (0.1.0 to 0.3.0).
   zip has arrived. A connection that dropped half way left half a zip over an
   earlier good file, and was not tried again. It is now retried, within
   `max_retries`, and an answer that is not a zip file raises `StatCanError`. A
-  zip that cannot be opened is such a leftover: download it again.
+  zip that cannot be opened is such a leftover: download it again. The folder
+  must now allow new files and have room for the new zip beside the old one.
 
 ## [0.3.0] - 2026-12-24
 

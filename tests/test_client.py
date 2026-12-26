@@ -8,8 +8,11 @@ from __future__ import annotations  # For postponed evaluation of annotations
 
 import copy  # For changing copies of fixtures
 import datetime as dt  # For a release time with a zone
+import errno  # For the error of a refused folder
 import io  # For reading the downloaded zip
 import logging  # For the DEBUG level caplog captures
+import os  # For the operating system, and for refusing a folder
+import subprocess  # ruff: ignore[suspicious-subprocess-import] - for asking Windows for the rights of a file
 import zipfile  # For checking the downloaded zip
 from pathlib import Path  # For the download and export paths
 from typing import Any  # For untyped request bodies
@@ -890,6 +893,49 @@ def test_download_to_a_file_keeps_to_the_retries_and_the_earlier_file(
     with pytest.raises(requests.exceptions.ChunkedEncodingError):
         client.download_table(18100004, path)
     assert [url for _, url, _ in session.calls].count(ZIP_URL) == 3
+    assert path.read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["cpi.zip"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="icacls is a Windows program")
+def test_download_to_a_file_has_the_rights_of_its_folder(tmp_path: Path) -> None:
+    """This function checks that on Windows a download can be opened by whoever may open a file written directly in the folder."""
+    icacls = Path(os.environ["SYSTEMROOT"]) / "System32" / "icacls.exe"
+
+    def rights(name: str, *change: str) -> bytes:
+        """This function returns the rights of a file or folder, or changes them."""
+        done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - a fixed Windows program
+            [icacls, name, *change], cwd=tmp_path, capture_output=True, check=True
+        )
+        return done.stdout.replace(name.encode(), b"")
+
+    # pytest's own folder is private: let every user read what is put in this one.
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    rights("shared", "/grant", "*S-1-5-32-545:(OI)(CI)R")
+    (folder / "direct.zip").write_bytes(zip_bytes())
+    client, _ = make_client(zip_routes())
+    client.download_table(18100004, folder / "loaded.zip")
+    assert rights("shared/loaded.zip") == rights("shared/direct.zip")
+
+
+def test_download_to_a_file_stops_when_no_folder_may_be_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This function checks that a refused folder raises at once and leaves the earlier file."""
+    path, before = _good_zip(tmp_path)
+    asked: list[object] = []
+
+    def refuse(folder: object, *_: object) -> None:
+        """This function refuses the first folder, and fails the test on a second."""
+        asked.append(folder)
+        assert len(asked) == 1, "a refused folder was asked for again"
+        raise PermissionError(errno.EACCES, "Access is denied", str(folder))
+
+    client, _ = make_client(zip_routes())
+    monkeypatch.setattr(os, "mkdir", refuse)
+    with pytest.raises(PermissionError, match="Access is denied"):
+        client.download_table(18100004, path)
     assert path.read_bytes() == before
     assert [p.name for p in tmp_path.iterdir()] == ["cpi.zip"]
 
